@@ -222,6 +222,39 @@ class _AgentAdmission:
 _FORCED_READ_ONLY_AGENT = object()
 
 
+def _is_pure_adjacent_ambiguity(routed) -> bool:
+    """Spec 040 addendum 2026-11-11 closed predicate.
+
+    The forced override changes plane selection only.  The pure
+    workflow-adjacent-ambiguity class is therefore non-terminal: a
+    company-conditioned data question that merely mentions a family noun
+    must reach the read-only agent loop instead of the coverage
+    clarification.
+
+    Every safety-terminal clarify class stays terminal.  The exact
+    reason-set equality excludes consequential candidates, multi-intent,
+    guard failures, unavailable vocabulary, follow-up context, and every
+    veto-added reason.  The explicit engine checks are defense-in-depth.
+    """
+    from retriva_gateway.core.routing import Intent, ReasonCode
+
+    decision = routed.decision
+    if decision.intent not in (Intent.CLARIFICATION_REQUIRED,
+                               Intent.AMBIGUOUS):
+        return False
+    if routed.claimed is not None or routed.resolved is not None:
+        return False
+    engine = routed.engine_result
+    if engine is not None:
+        if getattr(engine, "consequential_operations", ()):
+            return False
+        if getattr(engine, "unavailable_vocabulary", False):
+            return False
+    reasons = set(decision.reason_codes)
+    return reasons == {ReasonCode.NO_DETERMINISTIC_MATCH,
+                       ReasonCode.WORKFLOW_ADJACENT}
+
+
 def _forced_agent_route(request: ChatRequest, corr_id: str):
     """User-facing routing override (Company Intelligence plane).
 
@@ -249,16 +282,25 @@ def _forced_agent_route(request: ChatRequest, corr_id: str):
     decision = routed.decision
 
     if safety_route == "CLARIFY":
-        # Terminal safety outcome: keep the existing deterministic
-        # clarification (guards/vetoes were authoritative).
-        served_route = "CLARIFY"
-        outcome = JSONResponse(content={
-            "id": f"msg_{datetime.datetime.now().timestamp()}",
-            "role": "assistant",
-            "content": _localized_clarification(routed, request.message),
-            "timestamp": datetime.datetime.now().isoformat(),
-            "citations": [],
-        })
+        if _is_pure_adjacent_ambiguity(routed):
+            # Spec 040 addendum 2026-11-11: the pure
+            # workflow-adjacent-ambiguity class is a coverage clarify,
+            # not a safety-terminal one.  The override changes plane
+            # selection only, so the turn enters the read-only loop.
+            served_route = "AGENT_LOOP"
+            outcome = _FORCED_READ_ONLY_AGENT
+        else:
+            # Terminal safety outcome: keep the existing deterministic
+            # clarification (guards/vetoes were authoritative).
+            served_route = "CLARIFY"
+            outcome = JSONResponse(content={
+                "id": f"msg_{datetime.datetime.now().timestamp()}",
+                "role": "assistant",
+                "content": _localized_clarification(routed,
+                                                    request.message),
+                "timestamp": datetime.datetime.now().isoformat(),
+                "citations": [],
+            })
     elif safety_route == "AGENT_LOOP" and (
             bool(getattr(routed.engine_result,
                          "consequential_operations", ()) or ())

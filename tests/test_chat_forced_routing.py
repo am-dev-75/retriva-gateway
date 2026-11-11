@@ -215,3 +215,95 @@ async def test_read_only_admission_blocks_destructive_tool():
         tool, {"args": {}}, ctx, tool_timeout=1.0, read_only_only=True)
     assert result["error"]["code"] == "tool_not_allowed"
     assert calls == []
+
+
+# ---------------------------------------------------------------------------
+# Spec 040 addendum 2026-11-11 — pure adjacent ambiguity is non-terminal
+# ---------------------------------------------------------------------------
+
+INCIDENT_CLASS_IT = (
+    "L'azienda Demo Acme S.r.l. è già stata inclusa in una delle "
+    "campagne passate?"
+)
+INCIDENT_CLASS_EN = (
+    "Has Demo Acme S.r.l. already been included in one of the past "
+    "campaigns?"
+)
+
+
+def test_incident_class_classification_is_pinned():
+    """Synthetic reproduction of the production incident class.
+
+    Pins the engine's closed classification so a future vocabulary or
+    taxonomy change cannot silently move this turn out of the amended
+    predicate.
+    """
+    from retriva_gateway.core.routing.clarifications import (
+        build_clarification,
+    )
+    from retriva_gateway.core.routing.pipeline import route_non_streaming
+
+    routed = route_non_streaming(INCIDENT_CLASS_IT)
+    decision = routed.decision
+    assert decision.intent.value == "CLARIFICATION_REQUIRED"
+    assert {r.value for r in decision.reason_codes} == {
+        "NO_DETERMINISTIC_MATCH", "WORKFLOW_ADJACENT"}
+    assert {f.value for f in routed.engine_result.families} == {
+        "CAMPAIGN"}
+    assert routed.route.value == "CLARIFY"
+    text = build_clarification(
+        routed.engine_result, tuple(decision.reason_codes), language="it")
+    assert text == (
+        "Vuoi una panoramica del monitoraggio campagne, oppure vuoi "
+        "analizzare il pubblico di una campagna?")
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "active"])
+@pytest.mark.parametrize("message", [INCIDENT_CLASS_IT, INCIDENT_CLASS_EN])
+def test_incident_class_enters_read_only_agent(mode, message, monkeypatch):
+    monkeypatch.setattr(settings, "AGENT_INTENT_ROUTER_MODE", mode)
+    monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
+    outcome = _run_agent_mode(_request(message), "corr")
+    assert outcome is _FORCED_READ_ONLY_AGENT
+
+
+@pytest.mark.parametrize("message", [
+    "Commit the batch.",
+    "Commit the import batch.",
+    "Commit the import batch ibth_9c8c4f121c6e49d6 and show the "
+    "campaign history",
+    "Deactivate the ACP version acpver_123.",
+    "Conferma",
+])
+def test_safety_terminal_classes_stay_terminal(message, monkeypatch):
+    monkeypatch.setattr(settings, "AGENT_INTENT_ROUTER_MODE", "active")
+    monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
+    outcome = _run_agent_mode(_request(message), "corr")
+    assert outcome is not _FORCED_READ_ONLY_AGENT
+    assert outcome is not _AGENT_SENTINEL
+    assert not isinstance(outcome, _AgentAdmission)
+    body = json.loads(outcome.body)
+    assert body["role"] == "assistant"
+    assert body["content"]
+
+
+def test_incident_class_with_flag_absent_stays_on_deterministic_path(
+        monkeypatch):
+    monkeypatch.setattr(settings, "AGENT_INTENT_ROUTER_MODE", "active")
+    monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
+    outcome = _run_agent_mode(_request(INCIDENT_CLASS_IT, force=False),
+                              "corr")
+    # Switch OFF: the same question still clarifies (Spec 040 Phase C/D
+    # concern, explicitly out of scope for the forced-override fix).
+    assert outcome is not _FORCED_READ_ONLY_AGENT
+    assert outcome is not _AGENT_SENTINEL
+    body = json.loads(outcome.body)
+    assert body["role"] == "assistant"
+    assert body["content"]
+
+
+def test_incident_class_streaming_falls_through(monkeypatch):
+    monkeypatch.setattr(settings, "AGENT_INTENT_ROUTER_MODE", "active")
+    monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
+    assert _run_agent_mode(
+        _request(INCIDENT_CLASS_IT, stream=True), "corr") is None
