@@ -865,6 +865,38 @@ def build_crm_tools() -> List[ToolDefinition]:
             execute=_tool_get_company_campaign_history,
         ),
         ToolDefinition(
+            name="search_organizations",
+            description=(
+                "Resolve a company NAME to canonical organization_id(s) "
+                "BEFORE any organization-scoped read such as "
+                "get_company_campaign_history. Use this whenever the "
+                "user names a company but no canonical organization_id "
+                "is known. Matching covers legal names and aliases. On "
+                "multiple matches, present them to the user and ask "
+                "which one to use; never guess an identifier. Read-only: "
+                "this tool changes no business data."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Company name as written by the "
+                                       "user (legal, trading, or alias).",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Optional maximum number of "
+                                       "matches; the server clamps it "
+                                       "to 1..25 (default 10).",
+                    },
+                },
+                "required": ["name"],
+                "additionalProperties": False,
+            },
+            execute=_tool_search_organizations,
+        ),
+        ToolDefinition(
             name="mark_company_addressed",
             description=(
                 "Record an explicit company-level ADDRESS_CONFIRMED "
@@ -3050,6 +3082,62 @@ async def _tool_import_campaign_company_history(
         f"[Open the history review page in a new tab]"
         f"({result.get('review_url')})"
     )
+    return result
+
+
+#: Organization-name lookup bounds (Spec 041).  The CRM route clamps
+#: again server-side; this is the gateway-side contract.
+_ORGANIZATION_SEARCH_DEFAULT_LIMIT = 10
+_ORGANIZATION_SEARCH_MAX_LIMIT = 25
+
+
+async def _tool_search_organizations(
+        args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+    """search_organizations: resolve a company NAME to canonical IDs.
+
+    Read-only.  The model must use the returned canonical
+    ``organization_id`` for organization-scoped reads and must ask the
+    user when several organizations match.
+    """
+    name = (args.get("name") or "").strip()
+    if not name:
+        raise ToolExecutionError(
+            "invalid_arguments",
+            "name is required.",
+        )
+    raw_limit = args.get("limit")
+    if raw_limit is None:
+        limit = _ORGANIZATION_SEARCH_DEFAULT_LIMIT
+    else:
+        try:
+            limit = int(raw_limit)
+        except (TypeError, ValueError) as exc:
+            raise ToolExecutionError(
+                "invalid_arguments",
+                "limit must be an integer.",
+            ) from exc
+    limit = max(1, min(limit, _ORGANIZATION_SEARCH_MAX_LIMIT))
+    result = await _crm_request(
+        "GET", "/api/v2/crm/campaigns/organizations/search",
+        params={"name": name, "limit": limit})
+    matches = result.get("matches") or []
+    if not matches:
+        result["chat_summary"] = (
+            "No canonical organization matched the supplied name. Ask "
+            "the user for the exact legal name; do not guess an "
+            "organization_id.")
+    elif len(matches) == 1:
+        match = matches[0]
+        result["chat_summary"] = (
+            f"One canonical organization matched: "
+            f"{match.get('canonical_legal_name')} "
+            f"({match.get('organization_id')}). Use this "
+            "organization_id for organization-scoped reads.")
+    else:
+        result["chat_summary"] = (
+            f"{len(matches)} canonical organizations matched. Present "
+            "them to the user and ask which one to use; never guess an "
+            "organization_id.")
     return result
 
 

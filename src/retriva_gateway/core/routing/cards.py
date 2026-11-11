@@ -66,6 +66,14 @@ _FAMILY_RULES: Tuple[Tuple[Topic, Tuple[str, ...]], ...] = (
     (Topic.COMPANY_IMPORT, ("import",)),
 )
 
+#: Explicit module-onboarding overrides for tools whose names carry no
+#: family token.  The lookup resolves organizations for campaign-history
+#: reads, so it belongs to the existing CAMPAIGN topic; no new family is
+#: introduced.
+_TOOL_FAMILY_OVERRIDES: Dict[str, Topic] = {
+    "search_organizations": Topic.CAMPAIGN,
+}
+
 
 def _tokens(name: str) -> Tuple[str, ...]:
     return tuple(part for part in name.lower().split("_") if part)
@@ -77,6 +85,9 @@ def family_for_tool(tool_name: str) -> Optional[Topic]:
     Pure and deterministic: the family is a static module declaration, not
     a model decision and not free-text routing.
     """
+    override = _TOOL_FAMILY_OVERRIDES.get(tool_name)
+    if override is not None:
+        return override
     tokens = _tokens(tool_name)
     for family, keywords in _FAMILY_RULES:
         if any(token.startswith(keyword)

@@ -162,7 +162,8 @@ campaign records, no individual recipients, no consent records):
     `get_campaign_company_stats`, `export_campaign_companies`,
     `review_campaign_history_row`, `approve_campaign_history_batch`,
     `commit_campaign_history_batch`, `get_campaign_history_receipt`,
-    `get_company_campaign_history`, `mark_company_addressed`,
+    `search_organizations`, `get_company_campaign_history`,
+    `mark_company_addressed`,
     `update_company_campaign_outcome`).
     When the user asks how many campaigns exist, how many we have run, or
     how many we have done, call `list_campaigns` (optionally with
@@ -203,6 +204,15 @@ campaign records, no individual recipients, no consent records):
     - Report the commit receipt counters (organizations created,
       memberships, addressed events) and never claim a company was
       addressed unless the receipt records its ADDRESS_CONFIRMED event.
+16c. When the user names a company but does not provide a canonical
+    organization_id (for example, asking whether a named company was
+    included in past campaigns), call `search_organizations` FIRST with
+    the name exactly as the user wrote it. If exactly one match is
+    returned, call `get_company_campaign_history` with that canonical
+    `organization_id`. If several matches are returned, present them
+    with their legal names and country codes and ask the user which one
+    to use. If none match, say so and ask for the exact legal name.
+    Never guess or invent an organization_id.
 17. PRESERVE THE DISTINCTIONS: CONSIDERED means evaluated during
     planning; SELECTED means chosen for the proposed audience; APPROVED
     means a human approved inclusion; EXPORTED means sent to an
