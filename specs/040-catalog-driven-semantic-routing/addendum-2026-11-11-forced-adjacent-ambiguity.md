@@ -77,6 +77,24 @@ Unchanged and still terminal with the flag ON:
 Flag absent/false remains byte-identical: `_forced_agent_route` is only
 reached when the flag is true, and no non-forced path changes.
 
+## Why the switch does not bypass the safety layer
+
+The switch forces the data PLANE: company data instead of the document
+knowledge base.  It never bypasses the deterministic safety layer,
+which runs first in every mode.
+
+The previous defect was not that the safety layer ran; it was that the
+override treated every safety-layer clarification as final.  A harmless
+coverage question that merely mentioned a campaign noun was therefore
+bounced even though it was a read-only data question.
+
+After this amendment only safety-critical clarifications remain final
+with the switch on: an ambiguous write command (for example, committing
+a batch), multi-action requests, guard failures, unavailable vocabulary,
+and follow-up-context ambiguity.  That is deliberate.  A UI switch
+selects where an answer comes from; it must never loosen the protection
+around commands that modify data.
+
 ## Observability
 
 No new metric labels.  The existing content-free
