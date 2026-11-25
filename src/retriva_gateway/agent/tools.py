@@ -843,6 +843,45 @@ def build_crm_tools() -> List[ToolDefinition]:
             execute=_tool_import_campaign_company_history,
         ),
         ToolDefinition(
+            name="resolve_campaign_company_list_attachment",
+            description=(
+                "Parse a company list attached to the current chat "
+                "session (CSV, XLSX or plain text), deduplicate the "
+                "rows and resolve each unique company to canonical "
+                "organization IDs using the accepted identity ladder. "
+                "Strictly read-only: no import batch, no staging, no "
+                "canonical writes. Use this for requests to check the "
+                "companies in an attached list against campaign "
+                "eligibility or the grace period, then call "
+                "evaluate_campaign_eligibility with the returned "
+                "resolved organization_ids. Ambiguous entries (several "
+                "candidates) and unresolved names are reported "
+                "separately; never guess an organization_id. Name-only "
+                "resolutions are flagged review_required: disclose "
+                "that the identity is not confirmed."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "attachment_id": {
+                        "type": "string",
+                        "description": "Attachment ID of the company "
+                                       "list in the current session.",
+                    },
+                    "row_limit": {
+                        "type": "integer",
+                        "description": "Optional maximum number of "
+                                       "rows to read; the server "
+                                       "clamps it to the configured "
+                                       "import row limit.",
+                    },
+                },
+                "required": ["attachment_id"],
+                "additionalProperties": False,
+            },
+            execute=_tool_resolve_campaign_company_list_attachment,
+        ),
+        ToolDefinition(
             name="get_company_campaign_history",
             description=(
                 "Return the company-level campaign history of one "
@@ -1711,11 +1750,33 @@ async def _cg_evaluate_eligibility(args, ctx):
     if not isinstance(ids, list) or not ids:
         raise ToolExecutionError(
             "invalid_arguments", "organization_ids must be a non-empty list.")
+    campaign = args.get("campaign")
     body = {"organization_ids": ids}
-    if args.get("campaign"):
-        body["campaign"] = args["campaign"]
-    return _cg_items(await _cg_call(
-        "POST", "/eligibility/evaluate", body=body))
+    if campaign:
+        body["campaign"] = campaign
+    try:
+        result = await _cg_call(
+            "POST", "/eligibility/evaluate", body=body)
+    except ToolExecutionError as exc:
+        if not campaign or exc.code != "CAMPAIGN_NOT_FOUND":
+            raise
+        # Prospective campaign: the code does not exist yet.  The
+        # check stays read-only and is re-run without campaign context;
+        # nothing is created and no policy is touched.
+        body.pop("campaign", None)
+        result = _cg_items(await _cg_call(
+            "POST", "/eligibility/evaluate", body=body))
+        result["campaign_not_found"] = campaign
+        result["campaign_context"] = "none (campaign does not exist yet)"
+        result["chat_summary"] = (
+            f"Campaign {campaign} does not exist yet; eligibility was "
+            "evaluated WITHOUT campaign context (read-only: nothing was "
+            "created). Report that the campaign does not exist and that "
+            "creating it requires an explicit user request. With no "
+            "active grace policy every verdict is configuration-blocked "
+            "— never report 'no violation'.")
+        return result
+    return _cg_items(result)
 
 
 async def _cg_get_active_policy(args, ctx):
@@ -3089,6 +3150,78 @@ async def _tool_import_campaign_company_history(
 #: again server-side; this is the gateway-side contract.
 _ORGANIZATION_SEARCH_DEFAULT_LIMIT = 10
 _ORGANIZATION_SEARCH_MAX_LIMIT = 25
+
+
+async def _tool_resolve_campaign_company_list_attachment(
+        args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+    """resolve_campaign_company_list_attachment: read-only resolver.
+
+    Parses a session attachment into canonical organizations without
+    staging an import batch or writing canonical data.
+    """
+    attachment_id = args.get("attachment_id", "")
+    if not attachment_id or not ctx.allowed_attachment_ids:
+        raise ToolExecutionError(
+            "missing_attachment",
+            "Attach the company list (CSV, XLSX or plain text) to the "
+            "current chat session first.",
+        )
+    if attachment_id not in ctx.allowed_attachment_ids:
+        raise ToolExecutionError(
+            "identifier_not_allowed",
+            "attachment_id is not an attachment of the current chat "
+            "session.",
+            http_status=403,
+        )
+    payload: Dict[str, Any] = {
+        "session_id": ctx.session_id,
+        "attachment_id": attachment_id,
+    }
+    if args.get("row_limit") is not None:
+        payload["row_limit"] = args["row_limit"]
+    result = await _crm_request(
+        "POST", "/api/v2/crm/campaigns/resolve-company-list",
+        json=payload)
+    counters = result.get("counters") or {}
+    resolved = result.get("resolved") or []
+    ambiguous = result.get("ambiguous") or []
+    unresolved = result.get("unresolved") or []
+    parts: List[str] = []
+    if resolved:
+        parts.append(f"{len(resolved)} canonical organization(s) resolved")
+        name_only = int(counters.get("resolved_name_only") or 0)
+        if name_only:
+            parts.append(
+                f"{name_only} resolved by name only "
+                "(review_required: disclose that the identity is not "
+                "confirmed)")
+    if ambiguous:
+        parts.append(
+            f"{len(ambiguous)} ambiguous entry/entries (present the "
+            "candidates; never guess an organization_id)")
+    if unresolved:
+        parts.append(
+            f"{len(unresolved)} unresolved entry/entries (report them "
+            "and ask for the legal names or canonical IDs)")
+    duplicate_rows = int(counters.get("duplicate_rows") or 0)
+    if duplicate_rows:
+        parts.append(f"{duplicate_rows} duplicate row(s) collapsed")
+    if result.get("truncated"):
+        parts.append(
+            f"input truncated at the {result.get('row_limit')} row limit")
+    if parts:
+        summary = "Company list parsed read-only: " + "; ".join(parts)
+    else:
+        summary = ("Company list parsed read-only, but no company could "
+                   "be resolved.")
+    summary += (
+        ". Next: call evaluate_campaign_eligibility with the resolved "
+        "organization_ids (omit the campaign argument when the campaign "
+        "code does not exist yet; this check creates nothing). With no "
+        "active grace policy every verdict is configuration-blocked — "
+        "never report 'no violation'.")
+    result["chat_summary"] = summary
+    return result
 
 
 async def _tool_search_organizations(

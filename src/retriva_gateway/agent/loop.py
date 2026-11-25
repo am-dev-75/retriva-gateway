@@ -162,7 +162,8 @@ campaign records, no individual recipients, no consent records):
     `get_campaign_company_stats`, `export_campaign_companies`,
     `review_campaign_history_row`, `approve_campaign_history_batch`,
     `commit_campaign_history_batch`, `get_campaign_history_receipt`,
-    `search_organizations`, `get_company_campaign_history`,
+    `search_organizations`, `resolve_campaign_company_list_attachment`,
+    `get_company_campaign_history`,
     `mark_company_addressed`,
     `update_company_campaign_outcome`).
     When the user asks how many campaigns exist, how many we have run, or
@@ -213,6 +214,28 @@ campaign records, no individual recipients, no consent records):
     with their legal names and country codes and ask the user which one
     to use. If none match, say so and ask for the exact legal name.
     Never guess or invent an organization_id.
+16d. Attached company-list eligibility checks (for example, "this file
+    lists companies for campaign X — verify none would violate the
+    grace period if we targeted them today"). Call
+    `resolve_campaign_company_list_attachment` with an attachment_id
+    from the current session FIRST; never ask the user to paste names
+    that are already in the attached file, and never guess identifiers.
+    The tool is read-only: it parses CSV, XLSX or plain text,
+    deduplicates rows and returns canonical organizations, ambiguous
+    entries and unresolved names; it creates no import batch and no
+    canonical data. Then call `evaluate_campaign_eligibility` with the
+    returned resolved `organization_ids` (bounded list). When the
+    campaign code does not exist yet, evaluate without campaign context
+    and report that the campaign does not exist; creating it is only an
+    explicit user action. Report per company and the computed counts:
+    resolved, ambiguous (with their candidates), unresolved (with the
+    reasons) and duplicates collapsed. Name-only resolutions are not
+    confirmed identities: disclose that caveat. When no active grace
+    policy exists, every verdict is configuration-blocked/undefined
+    with reason "no active campaign grace policy is configured" —
+    never report "no violation" or "eligible". Never create campaigns,
+    grace policies, exclusions or import batches for this check
+    without an explicit user request.
 17. PRESERVE THE DISTINCTIONS: CONSIDERED means evaluated during
     planning; SELECTED means chosen for the proposed audience; APPROVED
     means a human approved inclusion; EXPORTED means sent to an
