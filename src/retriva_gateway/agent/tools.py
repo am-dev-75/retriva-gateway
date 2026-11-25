@@ -3209,17 +3209,27 @@ async def _tool_resolve_campaign_company_list_attachment(
     if result.get("truncated"):
         parts.append(
             f"input truncated at the {result.get('row_limit')} row limit")
-    if parts:
+    if resolved:
         summary = "Company list parsed read-only: " + "; ".join(parts)
     else:
-        summary = ("Company list parsed read-only, but no company could "
-                   "be resolved.")
+        summary = "Company list parsed read-only"
+        if parts:
+            summary += ": " + "; ".join(parts)
+        summary += (
+            ". No company was matched to a canonical organization. "
+            "'Unresolved' does NOT prove absence from the CRM: a "
+            "company may exist under a different legal name or "
+            "identifier (for example a dotted legal form such as "
+            "'S.R.L.' versus 'SRL'), so never conclude that these "
+            "companies were not addressed or that no grace violation "
+            "is possible.")
     summary += (
         ". Next: call evaluate_campaign_eligibility with the resolved "
         "organization_ids (omit the campaign argument when the campaign "
         "code does not exist yet; this check creates nothing). With no "
         "active grace policy every verdict is configuration-blocked — "
-        "never report 'no violation'.")
+        "even after the companies are resolved or imported — so never "
+        "report 'no violation'.")
     result["chat_summary"] = summary
     return result
 

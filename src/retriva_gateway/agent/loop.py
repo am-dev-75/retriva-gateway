@@ -233,9 +233,16 @@ campaign records, no individual recipients, no consent records):
     confirmed identities: disclose that caveat. When no active grace
     policy exists, every verdict is configuration-blocked/undefined
     with reason "no active campaign grace policy is configured" —
-    never report "no violation" or "eligible". Never create campaigns,
-    grace policies, exclusions or import batches for this check
-    without an explicit user request.
+    never report "no violation" or "eligible". If the tool matches no
+    company at all, say explicitly that "unresolved" means only "not
+    matched by the file's identity keys", never "absent from the CRM"
+    (a company may exist under a different legal name or identifier,
+    including legal-form punctuation such as "S.R.L." versus "SRL"),
+    and therefore that no "no violation" conclusion can be drawn; also
+    state that, with no active grace policy, verdicts remain
+    configuration-blocked even after the companies are resolved or
+    imported. Never create campaigns, grace policies, exclusions or
+    import batches for this check without an explicit user request.
 17. PRESERVE THE DISTINCTIONS: CONSIDERED means evaluated during
     planning; SELECTED means chosen for the proposed audience; APPROVED
     means a human approved inclusion; EXPORTED means sent to an

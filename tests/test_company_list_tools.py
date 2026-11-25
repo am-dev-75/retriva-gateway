@@ -174,10 +174,61 @@ class TestProspectiveCampaign:
         assert evaluate.await_count == 1
 
 
+ZERO_RESOLUTION = {
+    "attachment": {"filename": "addressed_companies.xlsx",
+                   "content_type": "application/"
+                                 "vnd.openxmlformats-officedocument."
+                                 "spreadsheetml.sheet"},
+    "counters": {
+        "rows_read": 136,
+        "rows_skipped_blank": 0,
+        "rows_truncated": 0,
+        "unique_candidates": 87,
+        "duplicate_rows": 49,
+        "name_variants_merged": 0,
+        "resolved_organizations": 0,
+        "resolved_name_only": 0,
+        "ambiguous_candidates": 0,
+        "unresolved_candidates": 87,
+    },
+    "resolved": [],
+    "ambiguous": [],
+    "unresolved": [
+        {"input_name": "Example Srl",
+         "reason": "no canonical organization matched the row's "
+                   "identity keys",
+         "row_count": 2},
+    ],
+    "truncated": False,
+    "row_limit": 5000,
+    "read_only": True,
+}
+
+
+class TestFullyUnresolvedOutcome:
+    @pytest.mark.asyncio
+    async def test_summary_forbids_absence_and_no_violation_inference(self):
+        request = AsyncMock(return_value=dict(ZERO_RESOLUTION))
+        with patch("retriva_gateway.agent.tools._crm_request", request):
+            result = await _tool_resolve_campaign_company_list_attachment(
+                {"attachment_id": "att_list"}, _ctx())
+        summary = result["chat_summary"]
+        assert "does NOT prove absence" in summary
+        assert "never conclude that these companies were not " \
+               "addressed" in summary
+        assert "even after the companies are resolved or imported" in \
+            summary
+        assert "configuration-blocked" in summary
+        assert "never report 'no violation'" in summary
+
+
 def test_prompt_guidance_covers_attached_lists_and_fail_closed():
-    assert "resolve_campaign_company_list_attachment" in AGENT_SYSTEM_PROMPT
-    assert "Attached company-list eligibility checks" in AGENT_SYSTEM_PROMPT
-    assert "no active campaign grace policy is configured" in \
-        AGENT_SYSTEM_PROMPT
-    assert 'never report "no violation"' in AGENT_SYSTEM_PROMPT
-    assert "never ask the user to paste names" in AGENT_SYSTEM_PROMPT
+    prompt = " ".join(AGENT_SYSTEM_PROMPT.split())
+    assert "resolve_campaign_company_list_attachment" in prompt
+    assert "Attached company-list eligibility checks" in prompt
+    assert "no active campaign grace policy is configured" in prompt
+    assert 'never report "no violation"' in prompt
+    assert "never ask the user to paste names" in prompt
+    assert 'never "absent from the CRM"' in prompt
+    assert "even after the companies are resolved or imported" in prompt
+    assert "S.R.L." in prompt
