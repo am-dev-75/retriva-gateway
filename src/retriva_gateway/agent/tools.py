@@ -1825,7 +1825,13 @@ async def _cg_get_active_policy(args, ctx):
                 "chat_summary": "No active grace policy is configured; "
                                 "audience analysis is fail-closed and "
                                 "commit cannot proceed until an "
-                                "authorized activation."}
+                                "authorized activation. The default "
+                                "duration (60 days) is only the "
+                                "draft-authoring default: it never "
+                                "creates or activates a policy; an "
+                                "authorized user must create a DRAFT, "
+                                "submit it for review, review it, "
+                                "approve it and activate it."}
     return {"active": True, "policy": result}
 
 

@@ -424,3 +424,9 @@ def test_prompt_guidance_covers_attached_lists_and_fail_closed():
     assert "NEVER approve or commit the import" in prompt
     assert "commit only on an explicit user request for an APPROVED" in \
         prompt
+    assert "Riprova con questo nuovo file" in prompt
+    assert "Retry with this new file" in prompt
+    assert "ask which workflow to retry" in prompt
+    assert "Never default such a request to qualification" in prompt
+    assert "draft-authoring default" in prompt
+    assert "60 days" in prompt

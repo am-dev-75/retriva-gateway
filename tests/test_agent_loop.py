@@ -1011,3 +1011,44 @@ class TestBackendDuplicateJobProtection:
         assert manager.find_active_job(session_id="s2", attachment_id="a1", kb_id="k1") is None
         assert manager.find_active_job(session_id="s1", attachment_id="a2", kb_id="k1") is None
         assert manager.find_active_job(session_id="s1", attachment_id="a1", kb_id="k2") is None
+
+
+class TestAttachmentContext:
+    @pytest.mark.asyncio
+    async def test_attachment_context_names_all_attachment_workflows(self):
+        from retriva_gateway.agent.loop import run_agent_loop
+        from retriva_gateway.agent.tools import (
+            ToolContext,
+            build_default_tool_registry,
+        )
+
+        registry = build_default_tool_registry()
+        ctx = ToolContext(session_id="s", kb_id="k",
+                          allowed_attachment_ids=["att_1"])
+        captured = {}
+
+        async def fake_chat(payload, stream=False):
+            captured["messages"] = payload["messages"]
+            return _llm_response(content="ok")
+
+        with patch(
+            "retriva_gateway.agent.loop.core_client.chat_completions",
+            new=AsyncMock(side_effect=fake_chat),
+        ):
+            await run_agent_loop(
+                user_message="Riprova con questo nuovo file",
+                registry=registry, ctx=ctx, kb_ids=["k"])
+        system_text = "\n".join(
+            m.get("content") or "" for m in captured["messages"]
+            if m.get("role") == "system")
+        assert "(attachment_id values you may pass to " \
+            "qualify_candidates)" not in system_text
+        attachment_line = next(
+            line for line in system_text.splitlines()
+            if line.startswith(
+                "- attachments available in this session"))
+        assert "qualification" in attachment_line
+        assert "ERP company import" in attachment_line
+        assert "campaign company-list resolution/staging" in \
+            attachment_line
+        assert "campaign-history import" in attachment_line

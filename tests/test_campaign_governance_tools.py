@@ -539,3 +539,23 @@ async def test_absolute_review_url_keeps_run_query(monkeypatch):
     assert result["review_url"] == (
         "https://retriva.example/api/v2/crm/campaigns/2026-Q1/audience"
         "?run=crun_1&x=2")
+
+
+@pytest.mark.asyncio
+async def test_no_active_policy_explains_draft_default(monkeypatch):
+    async def fake(method, path, **kwargs):
+        assert method == "GET"
+        assert path == "/api/v2/crm/campaigns/grace-policy"
+        return None
+
+    monkeypatch.setattr(tools_mod, "_crm_request", fake)
+    by_name = {t.name: t for t in build_campaign_governance_tools()}
+    result = await by_name["get_active_grace_policy"].execute(
+        {}, _ctx("Why is no grace policy active?"))
+    assert result["active"] is False
+    summary = result["chat_summary"]
+    assert "No active grace policy" in summary
+    assert "draft-authoring default" in summary
+    assert "never creates or activates" in summary
+    assert "create a DRAFT" in summary
+    assert "approve it and activate it" in summary

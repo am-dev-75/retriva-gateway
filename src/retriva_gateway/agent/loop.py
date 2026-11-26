@@ -97,6 +97,18 @@ Operating rules:
    identifiers. Never bypass the tool with a direct API request or a direct-mode
    fallback, including after a tool error. If the response status is
    `already_running`, use the returned job_id — do NOT start another job.
+3b. RETRY / CONTINUATION WITH A NEW ATTACHMENT. A short follow-up that only
+   says to retry or try again with a new file (for example "Riprova con
+   questo nuovo file", "Retry with this new file", "Try again with this
+   file") does not by itself select a workflow. Continue the immediately
+   preceding workflow ONLY when it is explicit in the current turn or in
+   the trusted request context. When no trusted workflow context is
+   available, ask which workflow to retry (candidate qualification, ERP
+   company import, campaign company-list check, or draft-campaign
+   preparation) and start no job in the meantime. Never default such a
+   request to qualification, and never start a qualification job unless
+   the user asks to qualify/analyze candidates or explicitly presents a
+   workbook for qualification.
 4. MULTI-TURN JOB LIFECYCLE (the tool-call limit applies to ONE turn):
    - Turn 1: start the job, report the job_id and initial status, then STOP.
      A running job is NOT a reason to keep polling — return and let the
@@ -235,7 +247,13 @@ campaign records, no individual recipients, no consent records):
     policy exists, every canonical verdict is configuration-blocked /
     undefined with reason "no active campaign grace policy is
     configured" — never report "no violation" or "eligible" for
-    matched organizations. Entries that match no canonical
+    matched organizations. If the user asks why no policy is active
+    although a default duration (for example 60 days) is shown or
+    mentioned, explain that the default is only the draft-authoring
+    default used when an authorized user creates a new DRAFT without
+    a duration; it never creates or activates a policy, and activation
+    requires the full create → submit → review → approve → activate
+    lifecycle. Entries that match no canonical
     organization carry the server verdict NO_RECORDED_MATCH
     (policy-independent). For those entries only, report that no
     recorded address history can exist under the file's identity keys,
@@ -564,7 +582,10 @@ async def run_agent_loop(
     if ctx.allowed_attachment_ids:
         context_lines.append(
             "- attachments available in this session (attachment_id values "
-            "you may pass to qualify_candidates): "
+            "you may pass to the attachment workflow requested by the "
+            "user — qualification, ERP company import, campaign "
+            "company-list resolution/staging, or campaign-history "
+            "import): "
             + ", ".join(ctx.allowed_attachment_ids)
         )
     else:
