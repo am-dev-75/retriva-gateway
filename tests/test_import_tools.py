@@ -344,3 +344,33 @@ def test_tool_descriptions_carry_the_approval_contract():
     assert "EXPLICITLY" in commit.description
     assert "never automatically" in commit.description
     assert "APPROVED" in commit.description
+
+
+def test_commit_domain_conflict_carries_actionable_guidance():
+    message = (
+        "domain joanneum.at (LEGAL_ENTITY_DOMAIN) is actively held by "
+        "organization org_holder, not org_target; resolve the conflict "
+        "before committing [staged row irow_1, sheet 'Companies' row 2]")
+
+    async def transport(method, base_url, path, **kwargs):
+        req = httpx.Request("POST", "http://core" + path)
+        error = httpx.Response(
+            409, request=req,
+            json={"code": "import_commit_conflict", "message": message})
+        error.raise_for_status()
+
+    async def run():
+        with patch("retriva_gateway.agent.tools.core_client._request",
+                   AsyncMock(side_effect=transport)):
+            return await _tool_commit_company_import(
+                {"import_batch_id": "ibth_test_1"}, _ctx())
+
+    with pytest.raises(Exception) as excinfo:
+        asyncio.run(run())
+    text = str(excinfo.value)
+    assert "joanneum.at" in text
+    assert "org_holder" in text
+    assert "staged row irow_1" in text
+    assert "rolled back atomically" in text
+    assert "Use selected match" in text
+    assert "cannot skip an apply-time" in text

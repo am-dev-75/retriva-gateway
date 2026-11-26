@@ -83,6 +83,19 @@ def _public_review_url(review_url: Optional[str]) -> str:
     return _public_url("/api/v2/crm/campaigns/console")
 
 
+def _import_commit_conflict_guidance(message: str) -> Optional[str]:
+    """Actionable suffix for commit-time domain/identifier conflicts."""
+    if "is actively held by organization" not in (message or ""):
+        return None
+    return (
+        " The batch rolled back atomically and is retryable. Resolve the "
+        "conflict in the import review: link the conflicting row to the "
+        "holder organization with 'Use selected match' when the row is "
+        "AMBIGUOUS_MATCH, or reject the row, then approve and commit "
+        "again. The partial-commit policy cannot skip an apply-time "
+        "domain/identifier conflict.")
+
+
 # ---------------------------------------------------------------------------
 # Tool definition
 # ---------------------------------------------------------------------------
@@ -1732,9 +1745,17 @@ async def _cg_commit_import(args, ctx):
             "the immutable receipt and report its counters.")
     body = {"idempotency_key": args["idempotency_key"],
             "source_system": "chat_agent"}
-    result = await _cg_call(
-        "POST", f"/import-batches/{_cg_seg(args['batch_id'])}/commit",
-        body=body)
+    try:
+        result = await _cg_call(
+            "POST", f"/import-batches/{_cg_seg(args['batch_id'])}/commit",
+            body=body)
+    except ToolExecutionError as exc:
+        suffix = _import_commit_conflict_guidance(exc.message)
+        if suffix:
+            raise ToolExecutionError(
+                exc.code, exc.message + suffix,
+                http_status=exc.http_status) from exc
+        raise
     url = result.get("reconciliation_url")
     if url:
         result["reconciliation_url"] = _public_review_url(url)
@@ -3039,9 +3060,17 @@ async def _tool_commit_company_import(
     }
     if args.get("idempotency_key"):
         payload["idempotency_key"] = args["idempotency_key"]
-    result = await _crm_request(
-        "POST", f"/api/v2/crm/imports/batches/{batch_id}/commit",
-        json=payload)
+    try:
+        result = await _crm_request(
+            "POST", f"/api/v2/crm/imports/batches/{batch_id}/commit",
+            json=payload)
+    except ToolExecutionError as exc:
+        suffix = _import_commit_conflict_guidance(exc.message)
+        if suffix:
+            raise ToolExecutionError(
+                exc.code, exc.message + suffix,
+                http_status=exc.http_status) from exc
+        raise
     if result.get("reconciliation_url"):
         result["reconciliation_url"] = _public_review_url(
             result["reconciliation_url"])
