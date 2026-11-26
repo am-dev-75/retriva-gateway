@@ -20,10 +20,12 @@ from retriva_gateway.agent.tools import (
     ToolExecutionError,
     _cg_evaluate_eligibility,
     _tool_resolve_campaign_company_list_attachment,
+    _tool_stage_campaign_company_list_attachment,
     build_default_tool_registry,
 )
 
 TOOL_NAME = "resolve_campaign_company_list_attachment"
+STAGING_TOOL_NAME = "stage_campaign_company_list_attachment"
 
 
 def _ctx(attachments=("att_list",)):
@@ -197,7 +199,97 @@ ZERO_RESOLUTION = {
         {"input_name": "Example Srl",
          "reason": "no canonical organization matched the row's "
                    "identity keys",
-         "row_count": 2},
+         "row_count": 2,
+         "verdict": {
+             "code": "NO_RECORDED_MATCH",
+             "policy_dependent": False,
+             "canonical_eligibility": False,
+             "statement": (
+                 "No canonical organization matches this entry's "
+                 "identity keys; therefore no recorded address history "
+                 "can exist for this entry under those keys, and from "
+                 "recorded data no grace-period violation is "
+                 "attributable to this entry under any policy window."),
+             "caveats": [
+                 "Unmatched is NOT proven absence: aliasing, spelling, "
+                 "legal-form variants (e.g. S.R.L. vs SRL) or different "
+                 "identifiers can hide a real match.",
+                 "This is NOT a canonical eligibility verdict.",
+                 "If the entry actually corresponds to an existing "
+                 "organization under a different identity that was "
+                 "recently addressed, this verdict would not reflect "
+                 "that.",
+             ],
+         }},
+    ],
+    "truncated": False,
+    "row_limit": 5000,
+    "read_only": True,
+}
+
+
+MIXED = {
+    "attachment": {"filename": "mixed.csv",
+                   "content_type": "text/csv"},
+    "counters": {
+        "rows_read": 3,
+        "rows_skipped_blank": 0,
+        "rows_truncated": 0,
+        "unique_candidates": 3,
+        "duplicate_rows": 0,
+        "name_variants_merged": 0,
+        "resolved_organizations": 1,
+        "resolved_name_only": 0,
+        "ambiguous_candidates": 1,
+        "unresolved_candidates": 1,
+        "no_recorded_match_candidates": 1,
+    },
+    "resolved": [
+        {"organization_id": "org_1", "canonical_legal_name": "Alpha Srl",
+         "match_methods": ["VAT_ID"], "score": 1.0,
+         "review_required": False, "row_count": 1,
+         "input_names": ["Alpha Srl"]},
+    ],
+    "ambiguous": [
+        {"input_name": "Gamma Srl",
+         "reason": "multiple canonical candidates",
+         "row_count": 1,
+         "candidates": [
+             {"organization_id": "org_2",
+              "canonical_legal_name": "Gamma Srl",
+              "match_method": "NAME_ONLY", "score": 0.5,
+              "strong_identifier_matched": False},
+             {"organization_id": "org_3",
+              "canonical_legal_name": "Gamma Srl",
+              "match_method": "NAME_ONLY", "score": 0.5,
+              "strong_identifier_matched": False},
+         ]},
+    ],
+    "unresolved": [
+        {"input_name": "Unknown Widgets Ltd",
+         "reason": "no canonical organization matched",
+         "row_count": 1,
+         "verdict": {
+             "code": "NO_RECORDED_MATCH",
+             "policy_dependent": False,
+             "canonical_eligibility": False,
+             "statement": (
+                 "No canonical organization matches this entry's "
+                 "identity keys; therefore no recorded address history "
+                 "can exist for this entry under those keys, and from "
+                 "recorded data no grace-period violation is "
+                 "attributable to this entry under any policy window."),
+             "caveats": [
+                 "Unmatched is NOT proven absence: aliasing, spelling, "
+                 "legal-form variants (e.g. S.R.L. vs SRL) or different "
+                 "identifiers can hide a real match.",
+                 "This is NOT a canonical eligibility verdict.",
+                 "If the entry actually corresponds to an existing "
+                 "organization under a different identity that was "
+                 "recently addressed, this verdict would not reflect "
+                 "that.",
+             ],
+         }},
     ],
     "truncated": False,
     "row_limit": 5000,
@@ -207,19 +299,111 @@ ZERO_RESOLUTION = {
 
 class TestFullyUnresolvedOutcome:
     @pytest.mark.asyncio
-    async def test_summary_forbids_absence_and_no_violation_inference(self):
+    async def test_summary_relays_the_policy_independent_verdict(self):
         request = AsyncMock(return_value=dict(ZERO_RESOLUTION))
         with patch("retriva_gateway.agent.tools._crm_request", request):
             result = await _tool_resolve_campaign_company_list_attachment(
                 {"attachment_id": "att_list"}, _ctx())
         summary = result["chat_summary"]
-        assert "does NOT prove absence" in summary
-        assert "never conclude that these companies were not " \
-               "addressed" in summary
-        assert "even after the companies are resolved or imported" in \
-            summary
+        assert "NO_RECORDED_MATCH" in summary
+        assert "policy-independent" in summary
+        assert "no recorded address history" in summary
+        assert "no grace-period violation is attributable" in summary
+        assert "NOT proven absence" in summary
+        assert "NOT a canonical eligibility verdict" in summary
+        assert "would not reflect that" in summary
+        assert "never call it proof of absence" in summary
+        assert "never extend it to matched or ambiguous entries" in summary
+        # The unmatched verdict must not become an absence claim.
+        assert "absent from the CRM" not in summary
+
+
+class TestMixedOutcomeSummary:
+    @pytest.mark.asyncio
+    async def test_matched_and_ambiguous_entries_keep_their_own_rules(self):
+        request = AsyncMock(return_value=dict(MIXED))
+        with patch("retriva_gateway.agent.tools._crm_request", request):
+            result = await _tool_resolve_campaign_company_list_attachment(
+                {"attachment_id": "att_list"}, _ctx())
+        summary = result["chat_summary"]
+        assert "canonical organization(s) resolved" in summary
+        assert "ambiguous entry/entries" in summary
+        assert "present the candidates; never guess" in summary
+        assert "NO_RECORDED_MATCH" in summary
+        assert "evaluate_campaign_eligibility" in summary
         assert "configuration-blocked" in summary
-        assert "never report 'no violation'" in summary
+        assert "never report 'no violation' or 'eligible' for them" in \
+            summary
+        assert "never extend it to matched or ambiguous entries" in summary
+
+
+STAGING = {
+    "status": "ANALYZED",
+    "import_batch_id": "ibth_stage_1",
+    "profile": "GENERIC_ORGANIZATION_IMPORT_V1",
+    "review_url": "/api/v2/crm/imports/batches/ibth_stage_1/review",
+    "counters": {
+        "rows_received": 3,
+        "new_organizations_proposed": 2,
+        "exact_matches": 1,
+        "probable_or_ambiguous": 0,
+    },
+    "reused": False,
+    "normalized_rows": 3,
+    "duplicates_collapsed": 1,
+}
+
+
+class TestStageCompanyListTool:
+    def test_tool_is_registered_read_only_with_closed_schema(self):
+        registry = build_default_tool_registry()
+        assert STAGING_TOOL_NAME in registry.names()
+        tool = registry.get(STAGING_TOOL_NAME)
+        assert tool.destructive is False
+        schema = tool.parameters
+        assert schema["additionalProperties"] is False
+        assert schema["required"] == ["attachment_id"]
+        assert set(schema["properties"]) == {"attachment_id", "row_limit"}
+
+    @pytest.mark.asyncio
+    async def test_missing_attachment_is_rejected(self):
+        with pytest.raises(ToolExecutionError) as exc:
+            await _tool_stage_campaign_company_list_attachment(
+                {"attachment_id": "att_list"}, _ctx(attachments=()))
+        assert exc.value.code == "missing_attachment"
+
+    @pytest.mark.asyncio
+    async def test_foreign_attachment_is_rejected_403(self):
+        with pytest.raises(ToolExecutionError) as exc:
+            await _tool_stage_campaign_company_list_attachment(
+                {"attachment_id": "att_foreign"}, _ctx())
+        assert exc.value.code == "identifier_not_allowed"
+        assert exc.value.http_status == 403
+
+    @pytest.mark.asyncio
+    async def test_stages_without_committing(self):
+        request = AsyncMock(return_value=dict(STAGING))
+        with patch("retriva_gateway.agent.tools._crm_request", request):
+            result = await _tool_stage_campaign_company_list_attachment(
+                {"attachment_id": "att_list", "row_limit": 100}, _ctx())
+        request.assert_awaited_once()
+        args, kwargs = request.await_args
+        assert args == (
+            "POST", "/api/v2/crm/campaigns/stage-company-list")
+        assert kwargs["json"] == {
+            "session_id": "sess_list",
+            "attachment_id": "att_list",
+            "row_limit": 100,
+        }
+        summary = result["chat_summary"]
+        assert "review page" in summary
+        assert "NOT changed until a human reviews, approves and " \
+               "commits" in summary
+        assert "Never commit the import automatically" in summary
+        assert "commit only after an explicit user request" in \
+            summary.lower()
+        # The handler only calls the staging route, never a commit route.
+        assert "/commit" not in args[1]
 
 
 def test_prompt_guidance_covers_attached_lists_and_fail_closed():
@@ -227,8 +411,16 @@ def test_prompt_guidance_covers_attached_lists_and_fail_closed():
     assert "resolve_campaign_company_list_attachment" in prompt
     assert "Attached company-list eligibility checks" in prompt
     assert "no active campaign grace policy is configured" in prompt
-    assert 'never report "no violation"' in prompt
+    assert "NO_RECORDED_MATCH" in prompt
+    assert "policy-independent" in prompt
+    assert "NOT proven absence" in prompt
+    assert 'never report "no violation" or "eligible" for matched' in \
+        prompt
+    assert "absent from the CRM" in prompt
     assert "never ask the user to paste names" in prompt
-    assert 'never "absent from the CRM"' in prompt
-    assert "even after the companies are resolved or imported" in prompt
     assert "S.R.L." in prompt
+    assert "stage_campaign_company_list_attachment" in prompt
+    assert "Draft-campaign preparation with an attached list" in prompt
+    assert "NEVER approve or commit the import" in prompt
+    assert "commit only on an explicit user request for an APPROVED" in \
+        prompt

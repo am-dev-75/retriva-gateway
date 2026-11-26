@@ -618,6 +618,45 @@ def build_crm_tools() -> List[ToolDefinition]:
             execute=_tool_analyze_company_import,
         ),
         ToolDefinition(
+            name="stage_campaign_company_list_attachment",
+            description=(
+                "Stage a company list attached to the current chat "
+                "session (CSV, XLSX or plain text) as a reviewable "
+                "import batch of NEW organizations, using the governed "
+                "import workflow. Use ONLY when the user explicitly "
+                "asks to import/add these companies (for example while "
+                "preparing a DRAFT campaign). The list is normalized "
+                "and deduplicated, then analyzed into proposals with a "
+                "review URL; an in-flight batch for the same attachment "
+                "is reused. Canonical data is NOT changed until a human "
+                "reviews, approves and commits the batch. NEVER commit "
+                "the import automatically; never approve on the user's "
+                "behalf. After the user confirms the commit, re-resolve "
+                "the attachment and evaluate eligibility with the "
+                "campaign context."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "attachment_id": {
+                        "type": "string",
+                        "description": "Attachment ID of the company "
+                                       "list in the current session.",
+                    },
+                    "row_limit": {
+                        "type": "integer",
+                        "description": "Optional maximum number of "
+                                       "rows to stage; the server "
+                                       "clamps it to the configured "
+                                       "import row limit.",
+                    },
+                },
+                "required": ["attachment_id"],
+                "additionalProperties": False,
+            },
+            execute=_tool_stage_campaign_company_list_attachment,
+        ),
+        ToolDefinition(
             name="commit_company_import",
             description=(
                 "Commit an APPROVED ERP import batch into the company "
@@ -2928,6 +2967,58 @@ async def _tool_analyze_company_import(
     return result
 
 
+async def _tool_stage_campaign_company_list_attachment(
+        args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+    """stage_campaign_company_list_attachment: stage a list for review."""
+    attachment_id = args.get("attachment_id", "")
+    if not attachment_id or not ctx.allowed_attachment_ids:
+        raise ToolExecutionError(
+            "missing_attachment",
+            "Attach the company list (CSV, XLSX or plain text) to the "
+            "current chat session first.",
+        )
+    if attachment_id not in ctx.allowed_attachment_ids:
+        raise ToolExecutionError(
+            "identifier_not_allowed",
+            "attachment_id is not an attachment of the current chat "
+            "session.",
+            http_status=403,
+        )
+    payload: Dict[str, Any] = {
+        "session_id": ctx.session_id,
+        "attachment_id": attachment_id,
+    }
+    if args.get("row_limit") is not None:
+        payload["row_limit"] = args["row_limit"]
+    result = await _crm_request(
+        "POST", "/api/v2/crm/campaigns/stage-company-list",
+        json=payload)
+    if result.get("review_url"):
+        result["review_url"] = _public_review_url(result["review_url"])
+    counters = result.get("counters") or {}
+    reused = bool(result.get("reused"))
+    result["chat_summary"] = (
+        ("Existing staged import batch reused" if reused
+         else "Company list staged as a reviewable import batch")
+        + f" {result.get('import_batch_id')} "
+        + f"({counters.get('rows_received', 0)} rows, "
+        + f"{counters.get('new_organizations_proposed', 0)} new "
+        + "organizations, "
+        + f"{counters.get('exact_matches', 0)} existing matches, "
+        + f"{counters.get('probable_or_ambiguous', 0)} needing review). "
+        + "Canonical company data is NOT changed until a human reviews, "
+        + "approves and commits the import. "
+        + f"[Open the review page in a new tab]"
+        + f"({_public_review_url(result.get('review_url'))}). "
+        + "Never commit the import automatically and never approve on "
+        + "the user's behalf: commit only after an explicit user "
+        + "request for an APPROVED batch. After the commit, re-resolve "
+        + "the same attachment and evaluate eligibility with the "
+        + "campaign context."
+    )
+    return result
+
+
 async def _tool_commit_company_import(
         args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
     """commit_company_import: commit an APPROVED import batch."""
@@ -3186,6 +3277,11 @@ async def _tool_resolve_campaign_company_list_attachment(
     resolved = result.get("resolved") or []
     ambiguous = result.get("ambiguous") or []
     unresolved = result.get("unresolved") or []
+    no_recorded = [
+        entry for entry in unresolved
+        if (entry.get("verdict") or {}).get("code") ==
+        "NO_RECORDED_MATCH"
+    ]
     parts: List[str] = []
     if resolved:
         parts.append(f"{len(resolved)} canonical organization(s) resolved")
@@ -3199,37 +3295,46 @@ async def _tool_resolve_campaign_company_list_attachment(
         parts.append(
             f"{len(ambiguous)} ambiguous entry/entries (present the "
             "candidates; never guess an organization_id)")
-    if unresolved:
+    if no_recorded:
+        verdict = no_recorded[0].get("verdict") or {}
+        statement = verdict.get("statement") or ""
+        caveats = "; ".join(verdict.get("caveats") or ())
         parts.append(
-            f"{len(unresolved)} unresolved entry/entries (report them "
-            "and ask for the legal names or canonical IDs)")
+            f"{len(no_recorded)} unmatched entry/entries carry the "
+            "server verdict NO_RECORDED_MATCH (policy-independent, not "
+            "a canonical eligibility verdict): " + statement +
+            (" Caveats: " + caveats if caveats else ""))
+    other_unresolved = [
+        entry for entry in unresolved if entry not in no_recorded
+    ]
+    if other_unresolved:
+        parts.append(
+            f"{len(other_unresolved)} unresolved entry/entries (report "
+            "them and ask for the legal names or canonical IDs)")
     duplicate_rows = int(counters.get("duplicate_rows") or 0)
     if duplicate_rows:
         parts.append(f"{duplicate_rows} duplicate row(s) collapsed")
     if result.get("truncated"):
         parts.append(
             f"input truncated at the {result.get('row_limit')} row limit")
+    summary = "Company list parsed read-only"
+    if parts:
+        summary += ": " + "; ".join(parts)
+    summary += "."
     if resolved:
-        summary = "Company list parsed read-only: " + "; ".join(parts)
-    else:
-        summary = "Company list parsed read-only"
-        if parts:
-            summary += ": " + "; ".join(parts)
         summary += (
-            ". No company was matched to a canonical organization. "
-            "'Unresolved' does NOT prove absence from the CRM: a "
-            "company may exist under a different legal name or "
-            "identifier (for example a dotted legal form such as "
-            "'S.R.L.' versus 'SRL'), so never conclude that these "
-            "companies were not addressed or that no grace violation "
-            "is possible.")
-    summary += (
-        ". Next: call evaluate_campaign_eligibility with the resolved "
-        "organization_ids (omit the campaign argument when the campaign "
-        "code does not exist yet; this check creates nothing). With no "
-        "active grace policy every verdict is configuration-blocked — "
-        "even after the companies are resolved or imported — so never "
-        "report 'no violation'.")
+            " Next: call evaluate_campaign_eligibility with the "
+            "resolved organization_ids (omit the campaign argument when "
+            "the campaign code does not exist yet; this check creates "
+            "nothing). With no active grace policy, canonical verdicts "
+            "for matched organizations are configuration-blocked even "
+            "after they are resolved or imported — never report "
+            "'no violation' or 'eligible' for them.")
+    if no_recorded:
+        summary += (
+            " The NO_RECORDED_MATCH verdict applies only to entries "
+            "with no canonical match; never extend it to matched or "
+            "ambiguous entries, and never call it proof of absence.")
     result["chat_summary"] = summary
     return result
 
