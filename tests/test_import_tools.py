@@ -374,3 +374,30 @@ def test_commit_domain_conflict_carries_actionable_guidance():
     assert "rolled back atomically" in text
     assert "Use selected match" in text
     assert "cannot skip an apply-time" in text
+
+
+def test_commit_conflict_guidance_is_disposition_aware():
+    from retriva_gateway.agent.tools import (
+        _import_commit_conflict_guidance,
+    )
+
+    create = _import_commit_conflict_guidance(
+        "domain x.example (LEGAL_ENTITY_DOMAIN) is actively held by "
+        "organization org_holder, not org_target; resolve the conflict "
+        "before committing [staged row irow_1, sheet 'Companies' row "
+        "43, disposition CREATE_ORGANIZATION]")
+    assert "'Use selected match' does not apply" in create
+    assert "restage the file" in create
+    assert "cannot skip" in create
+
+    update = _import_commit_conflict_guidance(
+        "domain x.example (LEGAL_ENTITY_DOMAIN) is actively held by "
+        "organization org_holder, not org_target; resolve the conflict "
+        "before committing [staged row irow_1, sheet 'Companies' row "
+        "43, disposition UPDATE_EXISTING]")
+    assert "linked to an organization that is not the active holder" \
+        in update
+    assert "choose the holder" in update
+    assert "cannot skip" in update
+
+    assert _import_commit_conflict_guidance("some other error") is None

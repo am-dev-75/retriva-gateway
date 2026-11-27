@@ -85,8 +85,29 @@ def _public_review_url(review_url: Optional[str]) -> str:
 
 def _import_commit_conflict_guidance(message: str) -> Optional[str]:
     """Actionable suffix for commit-time domain/identifier conflicts."""
-    if "is actively held by organization" not in (message or ""):
+    text = message or ""
+    if "is actively held by organization" not in text:
         return None
+    if "disposition CREATE_ORGANIZATION" in text:
+        return (
+            " The failing row was proposed as a NEW organization, so "
+            "'Use selected match' does not apply to it. Reject the row "
+            "(row decision API, or the review console while the batch "
+            "is in review) and commit the remaining rows, or discard "
+            "this batch and restage the file so the holder is surfaced "
+            "for match selection. The batch rolled back atomically and "
+            "stays retryable; the partial-commit policy cannot skip an "
+            "apply-time domain/identifier conflict.")
+    if "disposition UPDATE_EXISTING" in text:
+        return (
+            " The failing row is linked to an organization that is not "
+            "the active holder. If the row can still be selected in "
+            "review, choose the holder with 'Use selected match'; "
+            "otherwise reject the row (row decision API, or the review "
+            "console while the batch is in review) or restage the file. "
+            "The batch rolled back atomically and stays retryable; the "
+            "partial-commit policy cannot skip an apply-time "
+            "domain/identifier conflict.")
     return (
         " The batch rolled back atomically and is retryable. Resolve the "
         "conflict in the import review: link the conflicting row to the "
