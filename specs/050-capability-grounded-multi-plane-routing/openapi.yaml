@@ -1,0 +1,348 @@
+openapi: 3.1.0
+info:
+  title: Spec 050 — Typed plane preference and routing metadata on chat
+  version: "1.0.0"
+  description: >
+    Status PROPOSED (not implemented). Additive changes only
+    (Constitution §12) to the existing chat and capabilities routes of
+    retriva-gateway. The same router is mounted under /gateway and
+    /api/v2 (src/retriva_gateway/api/router.py), so both prefixes are
+    described. No route is added or removed. Every new request field is
+    optional with a default that reproduces today's behavior. Every new
+    response field is present only when a Spec 050 flag is on
+    (AGENT_PLANE_ROUTER_MODE != off, AGENT_KB_TOOL_ENABLED or
+    AGENT_PLANE_HINT_ENABLED). With all of them off, responses are
+    byte-identical to today. force_deterministic stays accepted (Spec
+    040 addendum 2026-11-09). With AGENT_PLANE_HINT_ENABLED=false its
+    behavior is unchanged; with it true, it is an alias of
+    plane_hint=data with the amended addendum items 2, 4 and 5 (Spec
+    050 header and §10.1): non-terminal forced turns are pure-read, and
+    a forced streaming request passes the streaming gate before falling
+    through to SSE RAG. The routing object is categorical and content-free
+    (§15, §33): it never carries message text, KB names, ids, tool
+    arguments, prompts or model output.
+x-retriva-gates:
+  gateway_flags:
+    - AGENT_PLANE_ROUTER_MODE (off | shadow | active; default off)
+    - AGENT_KB_TOOL_ENABLED (default false)
+    - AGENT_PLANE_HINT_ENABLED (default false; honors plane_hint and advertises plane_routing)
+  core_flags:
+    - INTENT_CLASSIFIER_PLANE_V3_ENABLED (default false; internal endpoint only)
+  deferred:
+    - auto streaming parity (Spec 050 D-17, OP-12); no flag is added
+x-retriva-compatibility:
+  unchanged_routes:
+    - POST /gateway/chat and POST /api/v2/chat (request and response shape extended additively)
+    - GET  /gateway/capabilities and GET /api/v2/capabilities (one additive boolean)
+  existing_fields_documented_here_for_the_first_time:
+    note: >
+      These ChatRequest fields already exist in
+      src/retriva_gateway/core/models.py:50-73. They were missing from
+      retriva-gateway/docs/openapi.yaml. Documenting them is a
+      correction, not a change.
+    fields: [session_id, tools_enabled, attachment_ids, force_deterministic]
+  internal_only:
+    - POST /v1/intent/classification (retriva-core) accepts schema_version "3"
+      only behind INTENT_CLASSIFIER_PLANE_V3_ENABLED; it is not public
+      and is not described here.
+servers:
+  - url: http://localhost:8002
+paths:
+  /gateway/chat:
+    post:
+      operationId: sendGatewayChat
+      summary: Chat turn (RAG, read-only data, both, or clarification)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatRequest" }
+      responses:
+        "200":
+          description: Chat answer, or a Server-Sent Events stream when stream=true
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+            text/event-stream:
+              schema: { type: string }
+        "409":
+          description: >
+            Existing typed streaming retry contract (chat.py:373-395),
+            unchanged. Spec 050 adds the reason value
+            plane_hint_data_requires_non_streaming, returned only for an
+            explicit plane_hint=data on stream=true (not for the legacy
+            force_deterministic alias, which falls through to SSE RAG
+            after the streaming gate).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StreamRetryRequired" }
+        "422":
+          description: >
+            Request validation error. New typed case:
+            plane_hint_conflict when force_deterministic=true and
+            plane_hint=kb. Only when AGENT_PLANE_HINT_ENABLED=true; with
+            the flag off, plane_hint is ignored and no conflict is
+            raised.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaneHintConflict" }
+  /api/v2/chat:
+    post:
+      operationId: sendChatV2
+      summary: Same contract as /gateway/chat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatRequest" }
+      responses:
+        "200":
+          description: As /gateway/chat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatResponse" }
+            text/event-stream:
+              schema: { type: string }
+        "409":
+          description: As /gateway/chat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StreamRetryRequired" }
+        "422":
+          description: As /gateway/chat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaneHintConflict" }
+  /gateway/capabilities:
+    get:
+      operationId: getGatewayCapabilities
+      responses:
+        "200":
+          description: Capabilities (one additive field)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapabilitiesResponse" }
+  /api/v2/capabilities:
+    get:
+      operationId: getCapabilitiesV2
+      responses:
+        "200":
+          description: As /gateway/capabilities
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapabilitiesResponse" }
+components:
+  schemas:
+    MetadataFilter:
+      type: object
+      required: [field, operator]
+      properties:
+        field: { type: string }
+        operator: { type: string }
+        value: {}
+    ChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        kb_ids:
+          type: array
+          items: { type: string }
+          default: [default]
+        metadata_filters:
+          type: array
+          items: { $ref: "#/components/schemas/MetadataFilter" }
+        metadata_filter_mode:
+          type: string
+          enum: [soft, strict]
+          default: soft
+        stream: { type: boolean, default: false }
+        filters:
+          type: object
+          description: "[DEPRECATED] Legacy search filter dict."
+        session_id:
+          type: [string, "null"]
+          description: >
+            Existing field (correction). The chat session id. With Spec
+            050 the WebUI sends a stable value on every turn, but only
+            when capabilities.plane_routing is true. It keys
+            the categorical plane memory together with the authenticated
+            tenant and principal; it never authorizes anything.
+        tools_enabled:
+          type: boolean
+          default: false
+          description: Existing field (correction). Opt-in for the attachment agent turn.
+        attachment_ids:
+          type: [array, "null"]
+          items: { type: string }
+          description: Existing field (correction). Attachment ids owned by session_id.
+        force_deterministic:
+          type: boolean
+          default: false
+          description: >
+            Existing field (Spec 040 addendum 2026-11-09). With
+            AGENT_PLANE_HINT_ENABLED=false its behavior is unchanged.
+            With it true, it is an alias of plane_hint=data, under the
+            addendum as amended by ADR-049 (items 2, 4 and 5); on
+            stream=true it passes the streaming gate and then falls
+            through to SSE RAG (no 409). Combined with plane_hint=kb it
+            gives a 422 plane_hint_conflict.
+        plane_hint:
+          type: string
+          enum: [auto, kb, data]
+          default: auto
+          description: >
+            NEW (Spec 050 §10). The user's typed plane preference. kb
+            answers from the knowledge base. data answers pure-read from
+            business records (accepted commands keep their own path).
+            auto lets Retriva decide. The deterministic safety layer
+            always runs first, and a preference never raises the tool
+            admission level. On stream=true, data returns the typed 409
+            retry contract after the streaming gate. It is honored on the non-streaming,
+            attachment and streaming paths when
+            AGENT_PLANE_HINT_ENABLED=true. Otherwise it is accepted and
+            ignored.
+      additionalProperties: true
+    Citation:
+      type: object
+      required: [id, document_id, filename, text]
+      properties:
+        id: { type: string }
+        document_id: { type: string }
+        filename: { type: string }
+        text: { type: string }
+        source_url: { type: [string, "null"] }
+        evidence_class:
+          type: string
+          enum: [KNOWLEDGE_BASE]
+          description: >
+            NEW, additive. Present on citations produced by the
+            search_knowledge_base tool inside the agent loop. Absent on
+            the plain RAG path, whose citations are unchanged.
+    Routing:
+      type: object
+      description: >
+        NEW, additive (Spec 050 §9.4, §10.2). Present only when a Spec
+        050 flag is on. Categorical and content-free.
+      required: [planes, plane_source, plane_hint]
+      properties:
+        planes:
+          type: array
+          description: Planes actually served for this turn (sorted, unique). Empty for a clarification.
+          items: { type: string, enum: [DATA, KB] }
+          maxItems: 2
+          uniqueItems: true
+        families:
+          type: array
+          description: >
+            Router families (v3 family view); routing assistance only,
+            not authorization. An OPEN set: values are generated from
+            the capability catalog under the Spec 040 §10 growth
+            contract, so a new module adds values without a version
+            change. Clients must accept unknown values. Current values:
+            ACP, CAMPAIGN, COMPANY_IMPORT, ORGANIZATION, QUALIFICATION.
+          items:
+            type: string
+            pattern: "^[A-Z][A-Z0-9_]{1,31}$"
+            examples: [ACP, CAMPAIGN, COMPANY_IMPORT, ORGANIZATION, QUALIFICATION]
+          maxItems: 3
+          uniqueItems: true
+        plane_source:
+          type: string
+          enum: [router, hint, attachment, safety, fallback, legacy]
+        plane_hint:
+          type: string
+          enum: [auto, kb, data]
+          description: The effective preference after normalization (force_deterministic → data).
+        evidence_classes:
+          type: array
+          items: { type: string, enum: [KNOWLEDGE_BASE, RELATIONAL_BUSINESS_STORE] }
+          uniqueItems: true
+        notice:
+          type: [string, "null"]
+          enum: [ATTACHMENT_NOT_USED_FOR_KB, null]
+      additionalProperties: false
+    ChatResponse:
+      type: object
+      required: [id, role, content, timestamp, citations]
+      properties:
+        id: { type: string }
+        role: { type: string }
+        content: { type: string }
+        timestamp: { type: string }
+        citations:
+          type: array
+          description: >
+            Unchanged on the RAG path. On agent-loop turns it is
+            populated from search_knowledge_base results when that tool
+            ran; otherwise [] as today.
+          items: { $ref: "#/components/schemas/Citation" }
+        agent:
+          type: object
+          description: Existing, unchanged (agent-loop turns only).
+          properties:
+            iterations: { type: integer }
+            stopped_reason: { type: string }
+            tool_calls: { type: integer }
+        routing: { $ref: "#/components/schemas/Routing" }
+    StreamRetryRequired:
+      type: object
+      description: >
+        Existing typed streaming retry contract (chat.py:371-392
+        _streaming_refusal); shape unchanged. Spec 050 only adds reason
+        values.
+      required: [detail]
+      properties:
+        detail:
+          type: object
+          required: [code, message, retry, correlation_id, reason]
+          properties:
+            code: { type: string, const: workflow_stream_unsupported }
+            message: { type: string }
+            retry:
+              type: object
+              properties:
+                mode: { type: string, const: non_streaming }
+                action: { type: string, const: resend_without_stream }
+                endpoint: { type: string }
+            correlation_id: { type: string }
+            reason:
+              type: string
+              description: >
+                The existing reason value, plus the NEW value
+                plane_hint_data_requires_non_streaming. (A
+                plane_router_data_requires_non_streaming value is
+                reserved for the deferred auto streaming parity.)
+            workflow_family:
+              type: string
+              description: Existing; present only when safely known deterministically.
+    PlaneHintConflict:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, const: plane_hint_conflict }
+            message:
+              type: string
+              description: Fixed, content-free text; never echoes the request.
+    CapabilitiesResponse:
+      type: object
+      properties:
+        chat: { type: boolean }
+        knowledge_bases: { type: boolean }
+        documents: { type: boolean }
+        ingestion: { type: boolean }
+        artifacts: { type: boolean }
+        folder_upload: { type: boolean }
+        speech_input: { type: boolean }
+        auth: { type: boolean }
+        plane_routing:
+          type: boolean
+          default: false
+          description: >
+            NEW, additive. True when AGENT_PLANE_HINT_ENABLED=true. The
+            WebUI then shows the three-way preference control instead of
+            the binary switch.
