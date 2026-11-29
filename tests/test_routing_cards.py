@@ -63,6 +63,7 @@ def _tool(
             "required": required or [],
         },
         execute=_noop,
+        effect="STATE_CHANGE" if destructive else "READ",
         destructive=destructive,
     )
 
@@ -179,7 +180,10 @@ def test_changing_description_changes_the_digest():
 def test_changing_destructive_changes_the_digest():
     base = build_default_tool_registry()
     original = base.get("list_campaigns")
-    changed = replace(original, destructive=True)
+    # Spec 050 D-31: a destructive tool must declare STATE_CHANGE.  The
+    # effect is not in the v2 card payload, so only `destructive` moves
+    # the digest.
+    changed = replace(original, destructive=True, effect="STATE_CHANGE")
     before = {c.family: c for c in derive_cards(base)}
     after = {c.family: c for c in derive_cards(
         _default_with({"list_campaigns": changed}))}

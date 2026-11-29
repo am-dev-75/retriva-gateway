@@ -52,6 +52,12 @@ from retriva_gateway.agent.tools import (
     _validate_against_schema,
 )
 from retriva_gateway.config import settings
+from retriva_gateway.agent.tool_effects import (
+    Admission,
+    admitted_names,
+    coerce_admission,
+    tool_admitted,
+)
 from retriva_gateway.core.client import core_client
 from retriva_gateway.core.context import get_correlation_id
 
@@ -527,15 +533,35 @@ def _extract_tool_calls(message: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
+def _effective_admission(admission: Optional[str],
+                         read_only_only: bool) -> Admission:
+    """Resolve the admission level (Spec 050 D-31).
+
+    An explicit ``admission`` wins; otherwise the deprecated
+    ``read_only_only=True`` maps to NON_DESTRUCTIVE, and the default is
+    FULL (exactly today's behavior for callers that pass neither).
+    """
+    if admission is not None:
+        return coerce_admission(admission)
+    return Admission.NON_DESTRUCTIVE if read_only_only else Admission.FULL
+
+
 async def _execute_tool(
     tool: ToolDefinition,
     call: Dict[str, Any],
     ctx: ToolContext,
     tool_timeout: float,
     read_only_only: bool = False,
+    admission: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Validate and execute one tool call with trusted context."""
-    if read_only_only and tool.destructive:
+    """Validate and execute one tool call with trusted context.
+
+    Spec 050 D-31: the admission is re-checked here, after the pre-loop
+    schema filter and the dispatch allow-list (defense in depth).
+    ``read_only_only`` is the deprecated alias of ``NON_DESTRUCTIVE``.
+    """
+    level = _effective_admission(admission, read_only_only)
+    if not tool_admitted(tool, level):
         from retriva_gateway.core.routing.messages import template
         return {"error": {
             "code": "tool_not_allowed",
@@ -623,6 +649,7 @@ async def run_agent_loop(
     context_registry: Optional["object"] = None,
     resolved_reference: Optional["object"] = None,
     read_only_only: bool = False,
+    admission: Optional[str] = None,
 ) -> AgentLoopResult:
     """Run the bounded tool-calling loop and return the final message.
 
@@ -656,17 +683,15 @@ async def run_agent_loop(
     max_iterations = settings.AGENT_MAX_TOOL_ITERATIONS
     tool_timeout = float(settings.AGENT_TOOL_TIMEOUT_SECONDS)
     allowed = settings.AGENT_TOOL_ALLOWLIST or None
-    if read_only_only:
-        # Spec 040 SC3 structural invariant: a router-routed (semantic
-        # FAMILY) turn can only ever see/execute read-only tools.  This
-        # is the primary proof; _execute_tool re-checks below.
-        read_only_names = {
-            name for name in registry.names()
-            if registry.get(name) is not None
-            and registry.get(name).destructive is False
-        }
-        allowed = (read_only_names if allowed is None
-                   else set(allowed) & read_only_names)
+    # Spec 050 D-31 (Spec 040 SC3 structural invariant, generalized): the
+    # schema sent to the model holds only the tools admitted at this
+    # level; the dispatch allow-list and _execute_tool re-check it.
+    # ``read_only_only=True`` is the deprecated alias of NON_DESTRUCTIVE.
+    level = _effective_admission(admission, read_only_only)
+    if level is not Admission.FULL:
+        admitted = admitted_names(registry, level)
+        allowed = (admitted if allowed is None
+                   else set(allowed) & admitted)
 
     tools_schema = registry.openai_schema(allowed)
     if not tools_schema:
@@ -813,7 +838,9 @@ async def run_agent_loop(
             else:
                 seen_calls.add(call_sig)
                 t0 = time.monotonic()
-                result = await _execute_tool(tool, call, ctx, tool_timeout=tool_timeout)
+                result = await _execute_tool(tool, call, ctx,
+                                             tool_timeout=tool_timeout,
+                                             admission=level)
                 logger.info(
                     f"[{corr_id}] agent tool {name} iter={iteration} "
                     f"took={time.monotonic() - t0:.2f}s"

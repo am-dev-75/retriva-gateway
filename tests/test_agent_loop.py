@@ -86,7 +86,7 @@ class TestToolRegistry:
             return {}
 
         registry = ToolRegistry()
-        tool = ToolDefinition(name="x", description="", parameters={}, execute=_noop)
+        tool = ToolDefinition(name="x", description="", parameters={}, execute=_noop, effect="READ")
         registry.register(tool)
         with pytest.raises(ValueError):
             registry.register(tool)
@@ -196,6 +196,7 @@ def _make_registry_with_stub(executor):
         description="stub",
         parameters={"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"]},
         execute=_exec,
+        effect="READ",
     ))
     return registry
 

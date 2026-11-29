@@ -520,7 +520,7 @@ class TestPhase6RemediationToolBoundaries:
             name="probe", description="probe", parameters={
                 "type": "object", "properties": {},
                 "additionalProperties": False},
-            execute=boom, destructive=False)
+            execute=boom, effect="READ", destructive=False)
         result = await loop._execute_tool(
             tool, {"name": "probe", "args": {}}, _ctx("probe"), 5.0)
         assert result == {"error": {"code": "tool_crash",

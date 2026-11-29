@@ -207,6 +207,7 @@ async def test_read_only_admission_blocks_destructive_tool():
         parameters={"type": "object", "properties": {},
                     "required": []},
         execute=execute,
+        effect="STATE_CHANGE",
         destructive=True,
     )
     ctx = ToolContext(session_id="s", kb_id="default",

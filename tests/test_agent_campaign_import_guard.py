@@ -65,6 +65,7 @@ def _registry(seen):
             "name": {"type": "string"},
         }, "required": ["campaign_code", "name"]},
         execute=create,
+        effect="STATE_CHANGE",
     ))
     registry.register(ToolDefinition(
         name="import_campaign_company_history",
@@ -73,6 +74,7 @@ def _registry(seen):
             "attachment_id": {"type": "string"},
         }, "required": ["attachment_id"]},
         execute=import_history,
+        effect="STATE_CHANGE",
     ))
     return registry
 

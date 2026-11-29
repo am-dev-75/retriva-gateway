@@ -226,11 +226,11 @@ def _registry():
     registry.register(ToolDefinition(
         name="delete_campaign", description="destructive",
         parameters={"type": "object", "properties": {}, "required": []},
-        execute=_destructive, destructive=True))
+        execute=_destructive, effect="STATE_CHANGE", destructive=True))
     registry.register(ToolDefinition(
         name="list_campaigns", description="read",
         parameters={"type": "object", "properties": {}, "required": []},
-        execute=_read_only, destructive=False))
+        execute=_read_only, effect="READ", destructive=False))
     return registry
 
 
