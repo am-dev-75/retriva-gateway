@@ -154,3 +154,21 @@ per the Gate F coverage requirement.
 - **clarification_class_recall** = correct final clarification outcomes / all gold final clarification outcomes. Gold clarification = `expected_route_active = CLARIFY`. The scored route is used; correctness is not inferred from intent alone when the expected route differs by mode.
 - **streaming_policy_accuracy** = actual streaming behavior == expected / all applicable streaming records. Applicable only where `expected_streaming_behavior != not_applicable`. The real `classify_streaming_message` path is exercised for every record and compared to the closed gold behavior (no textual SSE comparison).
 - **shadow_route_neutrality** = actual shadow route == corresponding deterministic route / all applicable shadow-classifier records. Applicable where a classifier recommendation is exercised (classifier-eligible). The actual `apply_shadow` route (with the classifier recommendation when eligible) is compared to the deterministic route.
+
+## Annotation (Spec 050 Phase 1, task 1.15, 2026-11-29)
+
+The labels of this evaluation set are **regression records of engine
+routes, not desired outcomes**:
+
+- `build_dataset.py` derives the v1 gold labels from the deterministic
+  engine itself, so v1 accuracy is 1.0 by construction and cannot detect
+  a misroute;
+- `dataset-v2.jsonl` records today's routes as expected values, including
+  known misroutes (for example line 18 and the Spec 040 incident records,
+  and the Spec 049 coverage records `spec049_*`, whose deterministic fields
+  were computed with the engine).
+
+These files are kept unchanged as regression evidence. Routing quality is
+measured by the engine-independent, owner-validated corpus of Spec 050
+(`eval/plane_routing/`, see its `methodology.md`), where engine-derived
+labels are prohibited.
