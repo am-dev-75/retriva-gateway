@@ -81,6 +81,15 @@ _TOOL_FAMILY_OVERRIDES: Dict[str, Topic] = {
 }
 
 
+#: Spec 050 §7.1: plane tools serve a knowledge PLANE, not a workflow
+#: family, and are excluded from family cards (closed, test-pinned).
+#: Without this, derive_cards would raise for the unmapped KB tool.  The
+#: v2 card payloads, family enum and digests are unchanged.
+_PLANE_TOOLS: Dict[str, str] = {
+    "search_knowledge_base": "KB",
+}
+
+
 def _tokens(name: str) -> Tuple[str, ...]:
     return tuple(part for part in name.lower().split("_") if part)
 
@@ -207,6 +216,8 @@ def derive_cards(
     for name in registry.names():
         tool = registry.get(name)
         if tool is None:  # defensive; names() comes from the registry
+            continue
+        if name in _PLANE_TOOLS:
             continue
         family = family_for_tool(name)
         if family is None:
