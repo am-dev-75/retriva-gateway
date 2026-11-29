@@ -287,3 +287,26 @@ def test_argument_summary_is_bounded_and_content_free():
     rendered = json.dumps(card.payload())
     assert "x" * 500 not in rendered
     assert "parameters" not in card.payload()["tools"][0]
+
+
+
+@pytest.mark.parametrize("flag", [False, True])
+def test_spec049_cards_both_flag_states(monkeypatch, flag):
+    """Spec 049 §8.3: new tools join CAMPAIGN; flag-off digest unchanged."""
+    from retriva_gateway.config import settings
+    monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", flag)
+    families = {tool.name: card.family
+                for card in derive_cards(build_default_tool_registry())
+                for tool in card.tools}
+    names = set(families)
+    new = {"check_addressed_history_presence",
+           "search_organization_directory"}
+    if flag:
+        assert new <= names
+        for name in new:
+            assert families[name] == Topic.CAMPAIGN.value
+    else:
+        assert not new & names
+        assert catalog_digest(derive_cards(build_default_tool_registry())) \
+            == ("addd28ba7822007a3f935d95a59e04aafe1edfe558a6113e9715d2cdc"
+                "90113d3")

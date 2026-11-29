@@ -1115,6 +1115,11 @@ def build_crm_tools() -> List[ToolDefinition]:
     ]
 
 
+    # Spec 049 D-14: the presence/directory tools and the flag-on
+    # descriptions exist only with AGENT_CRM_PRESENCE_TOOLS_ENABLED; with
+    # the flag off this list is byte-identical to the previous registry.
+    if settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED:
+        tools = _with_presence_tools(tools)
     # Spec 021 review fix 21: deployments without the CRM PostgreSQL
     # extension set AGENT_ACP_TOOLS_ENABLED=false to keep the 19
     # ACP/enrichment tool schemas off every agent-mode iteration.
@@ -1849,6 +1854,19 @@ async def _cg_evaluate_eligibility(args, ctx):
             "POST", "/eligibility/evaluate", body=body))
         result["campaign_not_found"] = campaign
         result["campaign_context"] = "none (campaign does not exist yet)"
+        if _presence_tools_enabled():
+            result["chat_summary"] = (
+                f"Campaign {campaign} does not exist yet; eligibility was "
+                "evaluated WITHOUT campaign context (read-only: nothing "
+                "was created). Report that the campaign does not exist "
+                "and that creating it requires an explicit user request. "
+                "With no active grace policy every canonical verdict is "
+                "configuration-blocked; do not report a canonical 'no "
+                "violation'. For a read-only grace check call "
+                "check_addressed_history_presence, which applies the "
+                "ACTIVE policy or, failing that, the CRM default (60 "
+                "days, labeled CRM_DEFAULT, never persisted).")
+            return result
         result["chat_summary"] = (
             f"Campaign {campaign} does not exist yet; eligibility was "
             "evaluated WITHOUT campaign context (read-only: nothing was "
@@ -1862,6 +1880,20 @@ async def _cg_evaluate_eligibility(args, ctx):
 
 async def _cg_get_active_policy(args, ctx):
     result = await _cg_call("GET", "/grace-policy")
+    if result is None and _presence_tools_enabled():
+        return {"active": False,
+                "chat_summary": "No active grace policy is configured; "
+                                "audience analysis is fail-closed and "
+                                "commit cannot proceed until an "
+                                "authorized activation. The CRM default "
+                                "duration (60 days) never creates or "
+                                "activates a policy. Read-only grace "
+                                "checks (check_addressed_history_presence) "
+                                "apply it labeled CRM_DEFAULT; canonical "
+                                "analysis and commit stay fail-closed; "
+                                "an authorized user must create a DRAFT, "
+                                "submit it for review, review it, "
+                                "approve it and activate it."}
     if result is None:
         return {"active": False,
                 "chat_summary": "No active grace policy is configured; "
@@ -3351,7 +3383,15 @@ async def _tool_resolve_campaign_company_list_attachment(
         parts.append(
             f"{len(ambiguous)} ambiguous entry/entries (present the "
             "candidates; never guess an organization_id)")
-    if no_recorded:
+    presence_on = _presence_tools_enabled()
+    if no_recorded and presence_on:
+        # Spec 049 §8.1 (flag on): the legacy statement/caveats strings
+        # never reach the model; the verdict is projected to its code.
+        parts.append(
+            f"{len(no_recorded)} unmatched entry/entries "
+            "(NO_RECORDED_MATCH); for past-address or grace-period "
+            "questions call check_addressed_history_presence")
+    elif no_recorded:
         verdict = no_recorded[0].get("verdict") or {}
         statement = verdict.get("statement") or ""
         caveats = "; ".join(verdict.get("caveats") or ())
@@ -3363,7 +3403,13 @@ async def _tool_resolve_campaign_company_list_attachment(
     other_unresolved = [
         entry for entry in unresolved if entry not in no_recorded
     ]
-    if other_unresolved:
+    if other_unresolved and presence_on:
+        parts.append(
+            f"{len(other_unresolved)} unresolved entry/entries (report "
+            "them; search near-misses with search_organization_directory "
+            "or check_addressed_history_presence; ask the user to choose "
+            "only when candidates exist)")
+    elif other_unresolved:
         parts.append(
             f"{len(other_unresolved)} unresolved entry/entries (report "
             "them and ask for the legal names or canonical IDs)")
@@ -3377,7 +3423,19 @@ async def _tool_resolve_campaign_company_list_attachment(
     if parts:
         summary += ": " + "; ".join(parts)
     summary += "."
-    if resolved:
+    if resolved and presence_on:
+        summary += (
+            " Next: call evaluate_campaign_eligibility with the "
+            "resolved organization_ids (omit the campaign argument when "
+            "the campaign code does not exist yet; this check creates "
+            "nothing). With no active grace policy, canonical verdicts "
+            "for matched organizations are configuration-blocked even "
+            "after they are resolved or imported — never report "
+            "'eligible' for them; for a read-only grace check call "
+            "check_addressed_history_presence, which applies the ACTIVE "
+            "policy or, failing that, the CRM default (60 days, labeled "
+            "CRM_DEFAULT, never persisted).")
+    elif resolved:
         summary += (
             " Next: call evaluate_campaign_eligibility with the "
             "resolved organization_ids (omit the campaign argument when "
@@ -3386,11 +3444,21 @@ async def _tool_resolve_campaign_company_list_attachment(
             "for matched organizations are configuration-blocked even "
             "after they are resolved or imported — never report "
             "'no violation' or 'eligible' for them.")
-    if no_recorded:
+    if no_recorded and presence_on:
+        summary += (
+            " The NO_RECORDED_MATCH verdict applies only to entries "
+            "with no canonical match; never extend it to matched or "
+            "ambiguous entries.")
+    elif no_recorded:
         summary += (
             " The NO_RECORDED_MATCH verdict applies only to entries "
             "with no canonical match; never extend it to matched or "
             "ambiguous entries, and never call it proof of absence.")
+    if presence_on:
+        for entry in unresolved:
+            verdict = entry.get("verdict")
+            if isinstance(verdict, dict):
+                entry["verdict"] = {"code": verdict.get("code")}
     result["chat_summary"] = summary
     return result
 
@@ -4627,3 +4695,465 @@ def build_default_tool_registry(allow_list: Optional[List[str]] = None) -> ToolR
             registry.register(tool)
     return registry
 
+
+
+# ---------------------------------------------------------------------------
+# Spec 049 — read-only addressed-history presence check and organization
+# directory (retriva-crm-assistant/specs/049-evidence-scoped-presence-and-
+# organization-directory/, ADR-048).  Gated by
+# AGENT_CRM_PRESENCE_TOOLS_ENABLED (default false, D-14).
+# ---------------------------------------------------------------------------
+
+#: Hard budget for the model-facing presence projection (spec §8.5).  The
+#: loop cuts tool results at 50 000 characters; the projection stays well
+#: below it so no character cut can drop violators or the scope facts.
+PRESENCE_PROJECTION_MAX_CHARS = 40000
+PROJECTION_MAX_VIOLATION_ROWS = 100
+PROJECTION_MAX_OTHER_ROWS = 40
+PROJECTION_MAX_NO_HISTORY_LABELS = 30
+_PROJECTION_LABEL_CHARS = 80
+_PROJECTION_NO_HISTORY_LABEL_CHARS = 60
+_PRESENCE_MAX_ENTRIES = 200
+
+_RESOLVE_ELIGIBILITY_SENTENCE = (
+    "Use this for requests to check the "
+    "companies in an attached list against campaign "
+    "eligibility or the grace period, then call "
+    "evaluate_campaign_eligibility with the returned "
+    "resolved organization_ids. ")
+_RESOLVE_FLAG_ON_SENTENCE = (
+    "Use this only to resolve an attached list to canonical "
+    "organization IDs for the draft-campaign preparation flow (rule 16e) "
+    "or for an explicit canonical eligibility check. For past-address or "
+    "grace-period questions about an attached list, call "
+    "check_addressed_history_presence instead. ")
+_SEARCH_ORGANIZATIONS_FLAG_ON_ADDITION = (
+    " If nothing matches, use search_organization_directory (fuzzy) or "
+    "check_addressed_history_presence and report near-misses.")
+
+_VIOLATION_VERDICTS = ("WOULD_VIOLATE", "POSSIBLE_VIOLATION")
+_OTHER_VERDICTS = ("GRACE_NOT_DETERMINABLE", "OUTSIDE_GRACE",
+                   "MATCHED_NOT_ADDRESSED", "NOT_CHECKABLE")
+_VERDICT_ORDER = {v: i for i, v in enumerate(
+    _VIOLATION_VERDICTS + _OTHER_VERDICTS + ("NO_RECORDED_ADDRESS_HISTORY",))}
+#: Which candidate state explains each verdict (for the compact row).
+_VERDICT_STATE = {
+    "WOULD_VIOLATE": ("matches", "WITHIN_GRACE"),
+    "POSSIBLE_VIOLATION": ("possible_matches", "WITHIN_GRACE"),
+    "GRACE_NOT_DETERMINABLE": (None, "INTEGRITY"),
+    "OUTSIDE_GRACE": (None, "OUTSIDE_GRACE"),
+    "MATCHED_NOT_ADDRESSED": ("matches", None),
+}
+
+
+def _presence_tools_enabled() -> bool:
+    return bool(getattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", False))
+
+
+def _with_presence_tools(tools: List[ToolDefinition]) -> List[ToolDefinition]:
+    """Flag-on registry: adjusted descriptions plus the two new tools."""
+    out: List[ToolDefinition] = []
+    for tool in tools:
+        if tool.name == "resolve_campaign_company_list_attachment":
+            if _RESOLVE_ELIGIBILITY_SENTENCE not in tool.description:
+                raise RuntimeError(
+                    "Spec 049: resolve description marker missing")
+            tool = ToolDefinition(
+                name=tool.name,
+                description=tool.description.replace(
+                    _RESOLVE_ELIGIBILITY_SENTENCE,
+                    _RESOLVE_FLAG_ON_SENTENCE),
+                parameters=tool.parameters, execute=tool.execute,
+                destructive=tool.destructive)
+            out.append(tool)
+            out.append(_presence_tool_definition())
+            continue
+        if tool.name == "search_organizations":
+            tool = ToolDefinition(
+                name=tool.name,
+                description=(tool.description
+                             + _SEARCH_ORGANIZATIONS_FLAG_ON_ADDITION),
+                parameters=tool.parameters, execute=tool.execute,
+                destructive=tool.destructive)
+            out.append(tool)
+            out.append(_directory_tool_definition())
+            continue
+        out.append(tool)
+    return out
+
+
+def _presence_tool_definition() -> ToolDefinition:
+    return ToolDefinition(
+        name="check_addressed_history_presence",
+        description=(
+            "Read-only check of an attached company list (attachment_id) "
+            "or named companies (entries) against RECORDED campaign "
+            "history in the CRM, for past-address and grace-period "
+            "questions (for example 'would any of these violate the "
+            "grace period if we addressed them today?'). Matches by "
+            "legal name, alias, legal-form-stripped name, website "
+            "domain (exact, parent/child, registrable) and similar or "
+            "contained names, with no prior import required. Returns "
+            "server-computed per-entry grace verdicts, complete "
+            "counters, per-entry caveats only when they apply, and the "
+            "scope facts (campaigns searched, keys checked, grace "
+            "policy source: ACTIVE_POLICY or the CRM default labeled "
+            "CRM_DEFAULT). Creates nothing: no import batch, campaign, "
+            "policy or exclusion. Grace-period conclusions only; never "
+            "a canonical eligibility verdict."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "attachment_id": {
+                    "type": "string",
+                    "description": "Attachment ID of the company list in "
+                                   "the current session (give this OR "
+                                   "entries).",
+                },
+                "entries": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": _PRESENCE_MAX_ENTRIES,
+                    "description": "Companies named in the conversation "
+                                   "(give this OR attachment_id).",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "maxLength": 300},
+                            "domain": {"type": "string",
+                                       "maxLength": 253},
+                        },
+                        "minProperties": 1,
+                        "additionalProperties": False,
+                    },
+                },
+                "target_campaign_code": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "Optional campaign the user plans "
+                                   "(echoed; may not exist; nothing is "
+                                   "created).",
+                },
+                "row_limit": {
+                    "type": "integer",
+                    "description": "Optional maximum number of rows; the "
+                                   "server clamps it to the configured "
+                                   "import row limit.",
+                },
+            },
+            "additionalProperties": False,
+        },
+        execute=_tool_check_addressed_history_presence,
+    )
+
+
+def _directory_tool_definition() -> ToolDefinition:
+    return ToolDefinition(
+        name="search_organization_directory",
+        description=(
+            "Read-only directory of canonical organizations in the CRM: "
+            "filter by name (exact, prefix, similar or contained), "
+            "website domain, country and active role (for example "
+            "SUPPLIER or CUSTOMER), combined with AND; give at least one "
+            "of name, domain, country or role. Use it for questions such "
+            "as 'which suppliers do we have in Germany?' and to find "
+            "near-misses when an exact name lookup finds nothing. "
+            "Results are deterministically ordered and bounded."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "maxLength": 300},
+                "domain": {"type": "string", "maxLength": 253},
+                "country": {
+                    "type": "string", "maxLength": 64,
+                    "description": "ISO 3166-1 alpha-2 code or a country "
+                                   "name.",
+                },
+                "role": {
+                    "type": "string",
+                    "enum": ["CUSTOMER", "FORMER_CUSTOMER", "LEAD",
+                             "PROSPECT", "PARTNER", "SUPPLIER",
+                             "DISTRIBUTOR", "COMPETITOR",
+                             "REFERENCE_ORGANIZATION",
+                             "INTERNAL_ORGANIZATION", "OTHER"],
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["ACTIVE", "UNRESOLVED", "DISSOLVED",
+                             "ARCHIVED"],
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Default 20; clamped to 1..50.",
+                },
+            },
+            "additionalProperties": False,
+        },
+        execute=_tool_search_organization_directory,
+    )
+
+
+def _bounded_text(value: Any, limit: int) -> str:
+    text = str(value or "")
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def _presence_label(entry: Dict[str, Any], limit: int) -> str:
+    return _bounded_text(entry.get("input_label")
+                         or entry.get("input_domain") or "", limit)
+
+
+def _explaining_candidate(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    verdict = entry.get("grace_verdict")
+    if verdict not in _VERDICT_STATE:
+        return None
+    group, state = _VERDICT_STATE[verdict]
+    pools = ([entry.get(group) or []] if group
+             else [entry.get("matches") or [],
+                   entry.get("possible_matches") or []])
+    for pool in pools:
+        for cand in pool:
+            if state is None or cand.get("organization_state") == state:
+                return cand
+    return None
+
+
+def _compact_row(entry: Dict[str, Any]) -> Dict[str, Any]:
+    cand = _explaining_candidate(entry) or {}
+    history = cand.get("addressed_history") or {}
+    grace = cand.get("grace") or {}
+    last = grace.get("last_addressed_at") or history.get("last_addressed_at")
+    codes = history.get("campaign_codes") or []
+    return {
+        "entry_index": entry.get("entry_index"),
+        "input_label": _presence_label(entry, _PROJECTION_LABEL_CHARS),
+        "grace_verdict": entry.get("grace_verdict"),
+        "organization_id": cand.get("organization_id"),
+        "canonical_legal_name": _bounded_text(
+            cand.get("canonical_legal_name"), _PROJECTION_LABEL_CHARS)
+        if cand else None,
+        "matched_by": list(cand.get("matched_by") or []),
+        "last_addressed_on": str(last)[:10] if last else None,
+        "campaign_code": codes[0] if codes else None,
+        "grace_expires_at": grace.get("grace_expires_at"),
+        "caveats": [c.get("code") for c in
+                    entry.get("applicable_caveats") or []],
+    }
+
+
+_VERDICT_PHRASES = (
+    ("would_violate", "would violate the grace period"),
+    ("possible_violation", "possible violation(s) via a possible match"),
+    ("grace_not_determinable", "not determinable (address-event "
+                               "integrity)"),
+    ("outside_grace", "previously addressed with the grace period "
+                      "expired"),
+    ("matched_not_addressed", "in the CRM but never addressed"),
+    ("no_recorded_address_history", "no recorded address history"),
+    ("not_checkable_verdict", "not checkable (no usable name or domain)"),
+)
+
+
+def _presence_summary(projection: Dict[str, Any]) -> str:
+    counters = projection["counters"]
+    total = int(counters.get("unique_entries") or 0)
+    parts = [f"{int(counters.get(key) or 0)} {text}"
+             for key, text in _VERDICT_PHRASES]
+    scope = projection["evidence_scope"]
+    policy = scope.get("grace_policy") or {}
+    if policy.get("policy_source") == "CRM_DEFAULT":
+        policy_text = (f"CRM Assistant default, {policy.get('grace_days')} "
+                       "days, no active policy, not saved as a policy")
+    else:
+        policy_text = (f"ACTIVE policy v{policy.get('grace_policy_version')}"
+                       f", {policy.get('grace_days')} days")
+    summary = (
+        f"Read-only presence check of {total} entr"
+        f"{'y' if total == 1 else 'ies'} against recorded campaign "
+        "history in the CRM (evidence class RELATIONAL_BUSINESS_STORE): "
+        + "; ".join(parts) + f". Grace policy: {policy_text}. Open with "
+        "the direct verdict from these counts and grace_verdict values, "
+        "then one scope line built from evidence_scope (including the "
+        "policy source); state caveats only from per-entry caveat codes; "
+        "grace-period conclusions only, never eligibility.")
+    notes = []
+    if projection.get("violations_truncated"):
+        notes.append("the violations list is truncated (the counts above "
+                     "are complete)")
+    if projection.get("other_findings_truncated"):
+        notes.append("the other-findings list is truncated")
+    if projection["no_recorded_history"].get("labels_truncated"):
+        notes.append("only some no-history labels are listed")
+    if notes:
+        summary += " Note: " + "; ".join(notes) + "."
+    return summary
+
+
+def _project_presence_for_model(result: Dict[str, Any]) -> Dict[str, Any]:
+    """Model-facing projection of a presence payload (spec §8.5).
+
+    Fixed key order; the counters and evidence_scope are never cut; a
+    deterministic shrink sequence (no-history labels, then other
+    findings, then violations) keeps the serialized size within
+    PRESENCE_PROJECTION_MAX_CHARS and sets the truncation flags.
+    """
+    entries = list(result.get("entries") or [])
+    entries.sort(key=lambda e: (_VERDICT_ORDER.get(e.get("grace_verdict"),
+                                                   99),
+                                e.get("entry_index") or 0))
+    violations = [_compact_row(e) for e in entries
+                  if e.get("grace_verdict") in _VIOLATION_VERDICTS]
+    others = [_compact_row(e) for e in entries
+              if e.get("grace_verdict") in _OTHER_VERDICTS]
+    no_history = [e for e in entries if e.get("grace_verdict")
+                  == "NO_RECORDED_ADDRESS_HISTORY"]
+    labels = [_presence_label(e, _PROJECTION_NO_HISTORY_LABEL_CHARS)
+              for e in no_history]
+
+    v_keep = min(len(violations), PROJECTION_MAX_VIOLATION_ROWS)
+    o_keep = min(len(others), PROJECTION_MAX_OTHER_ROWS)
+    l_keep = min(len(labels), PROJECTION_MAX_NO_HISTORY_LABELS)
+
+    def build() -> Dict[str, Any]:
+        projection: Dict[str, Any] = {
+            "counters": dict(result.get("counters") or {}),
+            "evidence_scope": dict(result.get("evidence_scope") or {}),
+            "violations": violations[:v_keep],
+            "violations_truncated": v_keep < len(violations),
+            "other_findings": others[:o_keep],
+            "other_findings_truncated": o_keep < len(others),
+            "no_recorded_history": {
+                "count": len(no_history),
+                "labels": labels[:l_keep],
+                "labels_truncated": l_keep < len(labels),
+            },
+        }
+        projection["chat_summary"] = _presence_summary(projection)
+        return projection
+
+    projection = build()
+    while len(json.dumps(projection, default=str)) > \
+            PRESENCE_PROJECTION_MAX_CHARS:
+        if l_keep:
+            l_keep //= 2
+        elif o_keep:
+            o_keep //= 2
+        elif v_keep:
+            v_keep //= 2
+        else:
+            break
+        projection = build()
+    return projection
+
+
+async def _tool_check_addressed_history_presence(
+        args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+    """check_addressed_history_presence: read-only presence check.
+
+    Uses the same trusted-attachment guards as the resolver; the CRM
+    route never stages or writes anything.  Returns the bounded
+    model-facing projection, never the raw CRM payload.
+    """
+    attachment_id = (args.get("attachment_id") or "").strip()
+    entries = args.get("entries")
+    if bool(attachment_id) == (entries is not None):
+        raise ToolExecutionError(
+            "invalid_arguments",
+            "Give either attachment_id (an attached list) or entries "
+            "(named companies), not both and not neither.")
+    payload: Dict[str, Any] = {}
+    if attachment_id:
+        if not ctx.allowed_attachment_ids:
+            raise ToolExecutionError(
+                "missing_attachment",
+                "Attach the company list (CSV, XLSX or plain text) to "
+                "the current chat session first.",
+            )
+        if attachment_id not in ctx.allowed_attachment_ids:
+            raise ToolExecutionError(
+                "identifier_not_allowed",
+                "attachment_id is not an attachment of the current chat "
+                "session.",
+                http_status=403,
+            )
+        payload["session_id"] = ctx.session_id
+        payload["attachment_id"] = attachment_id
+    else:
+        if not isinstance(entries, list) or not entries or \
+                len(entries) > _PRESENCE_MAX_ENTRIES:
+            raise ToolExecutionError(
+                "invalid_arguments",
+                f"entries must list 1 to {_PRESENCE_MAX_ENTRIES} "
+                "companies.")
+        clean = []
+        for item in entries:
+            if not isinstance(item, dict):
+                raise ToolExecutionError(
+                    "invalid_arguments",
+                    "each entry must be an object with name and/or "
+                    "domain.")
+            entry = {k: str(item[k]).strip() for k in ("name", "domain")
+                     if item.get(k) and str(item[k]).strip()}
+            if not entry:
+                raise ToolExecutionError(
+                    "invalid_arguments",
+                    "each entry needs a name or a domain.")
+            clean.append(entry)
+        payload["entries"] = clean
+    if args.get("target_campaign_code"):
+        payload["target_campaign_code"] = str(
+            args["target_campaign_code"]).strip()[:64]
+    if args.get("row_limit") is not None:
+        payload["row_limit"] = args["row_limit"]
+    result = await _crm_request(
+        "POST", "/api/v2/crm/campaigns/addressed-history/presence",
+        json=payload)
+    return _project_presence_for_model(result)
+
+
+async def _tool_search_organization_directory(
+        args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+    """search_organization_directory: bounded read-only directory."""
+    params: Dict[str, Any] = {}
+    for key in ("name", "domain", "country", "role", "status"):
+        value = args.get(key)
+        if value is not None and str(value).strip():
+            params[key] = str(value).strip()
+    if not any(k in params for k in ("name", "domain", "country", "role")):
+        raise ToolExecutionError(
+            "invalid_arguments",
+            "Give at least one of name, domain, country or role.")
+    if args.get("limit") is not None:
+        try:
+            params["limit"] = int(args["limit"])
+        except (TypeError, ValueError) as exc:
+            raise ToolExecutionError(
+                "invalid_arguments", "limit must be an integer.") from exc
+    result = await _crm_request(
+        "GET", "/api/v2/crm/campaigns/organizations/directory",
+        params=params)
+    count = int(result.get("count") or 0)
+    total = int(result.get("total_matching") or 0)
+    bound = " (lower bound)" if result.get(
+        "total_matching_is_lower_bound") else ""
+    if count == 0:
+        summary = ("No canonical organization in the CRM matches these "
+                   "filters (read-only directory). State that plainly, "
+                   "naming the filters used; do not guess an "
+                   "organization_id.")
+    else:
+        summary = (f"{count} of {total}{bound} matching canonical "
+                   "organization(s) returned (read-only directory, "
+                   "deterministic order).")
+        if result.get("truncated"):
+            summary += " The list is truncated; say how many matched."
+    for caveat in result.get("applicable_caveats") or []:
+        if caveat.get("code") == "COUNTRY_UNRECORDED":
+            summary += (
+                f" {int(caveat.get('count') or 0)} organization(s) in the "
+                "CRM have no recorded country and cannot match a country "
+                "filter; mention this.")
+    result["chat_summary"] = summary
+    return result

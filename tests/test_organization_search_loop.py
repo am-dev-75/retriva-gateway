@@ -133,3 +133,81 @@ async def test_by_name_pattern_search_then_history(monkeypatch):
         "/api/v2/crm/campaigns/organizations/search")
     assert upstream[1][1].endswith(
         "/api/v2/crm/campaigns/organizations/org_demo_acme/history")
+
+
+@pytest.mark.parametrize("flag", [False, True])
+@pytest.mark.asyncio
+async def test_spec049_loop_prompt_tools_and_projection(monkeypatch, flag):
+    """Spec 049 §8: both flag states through the real loop.
+
+    Flag off: the base prompt and no presence tools.  Flag on: the 16d-P
+    variant, both new tools in the schema, and the model sees the
+    bounded projection (never the raw CRM entries).
+    """
+    from retriva_gateway.agent import loop as loop_mod
+    from retriva_gateway.config import settings
+    monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", flag)
+
+    async def fake_crm(method, path, **kwargs):
+        assert path.endswith("/addressed-history/presence")
+        return {
+            "read_only": True,
+            "counters": {"unique_entries": 1, "would_violate": 0,
+                         "no_recorded_address_history": 1},
+            "evidence_scope": {
+                "evidence_class": "RELATIONAL_BUSINESS_STORE",
+                "grace_policy": {"policy_source": "CRM_DEFAULT",
+                                 "grace_days": 60}},
+            "entries": [{"entry_index": 0, "input_label": "Delta Foods",
+                         "grace_verdict": "NO_RECORDED_ADDRESS_HISTORY",
+                         "matches": [], "possible_matches": [],
+                         "applicable_caveats": [],
+                         "raw_marker": "RAW_PAYLOAD_ONLY"}],
+        }
+
+    monkeypatch.setattr(tools_mod, "_crm_request", fake_crm)
+    llm_calls = []
+    responses = [
+        _llm_response(tool_calls=[_call(
+            "call_presence", "check_addressed_history_presence",
+            {"entries": [{"name": "Delta Foods"}]})]),
+        _llm_response(content="Nessuna violazione del grace period."),
+    ]
+
+    async def fake_chat(payload, stream=False):
+        index = len(llm_calls)
+        llm_calls.append(payload)
+        return responses[min(index, 1)] if flag else _llm_response(
+            content="ok")
+
+    with patch(
+        "retriva_gateway.agent.loop.core_client.chat_completions",
+        new=AsyncMock(side_effect=fake_chat),
+    ):
+        result = await run_agent_loop(
+            user_message="Delta Foods violerebbe il grace period?",
+            registry=build_default_tool_registry(),
+            ctx=ToolContext(session_id="session-1", kb_id="default"),
+            kb_ids=["default"],
+            read_only_only=True,
+        )
+
+    first = llm_calls[0]
+    system = first["messages"][0]["content"]
+    schema_names = {t["function"]["name"] for t in first.get("tools") or []}
+    new = {"check_addressed_history_presence",
+           "search_organization_directory"}
+    if not flag:
+        assert system == loop_mod.AGENT_SYSTEM_PROMPT
+        assert not new & schema_names
+        return
+    assert system == loop_mod.AGENT_SYSTEM_PROMPT_PRESENCE
+    assert new <= schema_names
+    assert result.stopped_reason == "final_answer"
+    tool_messages = [m for m in llm_calls[1]["messages"]
+                     if m.get("role") == "tool"]
+    assert tool_messages
+    content = tool_messages[-1]["content"]
+    assert "RAW_PAYLOAD_ONLY" not in content
+    assert '"no_recorded_history"' in content
+    assert '"chat_summary"' in content

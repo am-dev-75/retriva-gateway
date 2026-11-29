@@ -174,3 +174,15 @@ def test_tool_is_campaign_card_and_prompted():
     lowered = " ".join(AGENT_SYSTEM_PROMPT.lower().split())
     assert "search_organizations" in lowered
     assert "never guess" in lowered
+
+
+
+@pytest.mark.parametrize("flag", [False, True])
+def test_search_organizations_description_both_flag_states(monkeypatch, flag):
+    """Spec 049 §8.1: the near-miss pointer exists only with the flag."""
+    from retriva_gateway.config import settings
+    monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", flag)
+    tool = build_default_tool_registry().get("search_organizations")
+    pointer = "use search_organization_directory (fuzzy)"
+    assert (pointer in tool.description) is flag
+    assert tool.parameters["required"] == ["name"]

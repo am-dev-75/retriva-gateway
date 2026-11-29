@@ -42,6 +42,13 @@ from retriva_gateway.core.routing.taxonomy import (
 
 ENGINE = DeterministicEngine()
 
+
+@pytest.fixture(autouse=True)
+def _presence_flag_off(monkeypatch):
+    """Spec 049 D-14: the pinned summaries here are the flag-off contract."""
+    from retriva_gateway.config import settings
+    monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", False)
+
 CONSEQUENTIAL_TOOLS = {
     "revoke_addressed_event",
     "review_campaign_history_row",
@@ -558,4 +565,29 @@ async def test_no_active_policy_explains_draft_default(monkeypatch):
     assert "draft-authoring default" in summary
     assert "never creates or activates" in summary
     assert "create a DRAFT" in summary
+    assert "approve it and activate it" in summary
+
+
+
+@pytest.mark.asyncio
+async def test_no_active_policy_summary_flag_on(monkeypatch):
+    """Spec 049 §8.1 (flag on): the CRM default is the read-only default."""
+    from retriva_gateway.config import settings
+    monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", True)
+
+    async def fake(method, path, **kwargs):
+        return None
+
+    monkeypatch.setattr(tools_mod, "_crm_request", fake)
+    by_name = {t.name: t for t in build_campaign_governance_tools()}
+    result = await by_name["get_active_grace_policy"].execute(
+        {}, _ctx("Why is no grace policy active?"))
+    summary = result["chat_summary"]
+    assert result["active"] is False
+    assert "draft-authoring default" not in summary
+    assert "The CRM default duration (60 days) never creates or " \
+        "activates a policy." in summary
+    assert "check_addressed_history_presence" in summary
+    assert "labeled CRM_DEFAULT" in summary
+    assert "canonical analysis and commit stay fail-closed" in summary
     assert "approve it and activate it" in summary

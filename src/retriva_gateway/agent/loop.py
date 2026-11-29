@@ -387,6 +387,110 @@ workflow, NOT a RAG knowledge-answering task):
 """
 
 
+# ---------------------------------------------------------------------------
+# Spec 049 §8.2: flag-on prompt variant (AGENT_CRM_PRESENCE_TOOLS_ENABLED).
+# Derived from AGENT_SYSTEM_PROMPT by replacing exactly items 8, 16c,
+# 16d (-> 16d-P) and 16e step 4.  Every marker must occur exactly once;
+# a missing marker fails at import, so the variant can never silently
+# drift from the base prompt.  With the flag off the base constant is
+# used unchanged.
+# ---------------------------------------------------------------------------
+
+_P8_MARKER = (
+    '   evidence, and pipeline warnings. Use cautious language ("may indicate",\n'
+    '   "appears consistent with", "requires human validation").\n')
+_P8_ADDITION = (
+    "   The cautious-language instruction applies to qualification, research\n"
+    "   and ACP/CCO findings. Deterministic presence and grace results from\n"
+    "   `check_addressed_history_presence` and `search_organization_directory`\n"
+    "   are stated directly with their scope line.\n")
+
+_P16C_MARKER = (
+    "    to use. If none match, say so and ask for the exact legal name.\n")
+_P16C_REPLACEMENT = (
+    "    to use. If none match, do not ask for the exact legal name first.\n"
+    "    Call `search_organization_directory` with the name (fuzzy) and\n"
+    "    report near-misses with legal names and country codes. If there\n"
+    "    are no near-misses either, state plainly that no organization with\n"
+    "    that name, alias or a similar name is recorded in the CRM, naming\n"
+    "    the keys checked. Ask the user to choose only when candidates\n"
+    "    exist.\n")
+
+_P16D_START = "16d. Attached company-list eligibility checks"
+_P16D_END = "16e. Draft-campaign preparation"
+_P16D_P = (
+    "16d-P. Past-address and grace-period checks for an attached list or\n"
+    "    named companies (for example, \"this file lists companies for\n"
+    "    campaign X — verify none would violate the grace period if we\n"
+    "    targeted them today\"). Call `check_addressed_history_presence`\n"
+    "    FIRST, with an attachment_id from the current session or with\n"
+    "    `entries` for named companies. Do not call\n"
+    "    `resolve_campaign_company_list_attachment` for these questions,\n"
+    "    and never ask the user to paste names that are in the file.\n"
+    "    Report from the counters and each entry's `grace_verdict` only;\n"
+    "    never re-derive verdicts. Open with the direct verdict: how many\n"
+    "    entries would violate the grace period (list them), how many are\n"
+    "    possible violations (with the candidate and the key that matched),\n"
+    "    and how many do not violate it, by reason (previously addressed\n"
+    "    with the grace period expired; in the CRM but never addressed; no\n"
+    "    recorded address history). Then give ONE scope line in the user's\n"
+    "    language, built only from `evidence_scope`, including the policy\n"
+    "    source from `evidence_scope.grace_policy`: \"ACTIVE policy vX, N\n"
+    "    days\" or \"CRM Assistant default, N days, no active policy, not\n"
+    "    saved as a policy\" (Italian: \"predefinito del CRM Assistant, N\n"
+    "    giorni, nessuna politica attiva, non salvato come politica\").\n"
+    "    State caveats only from `applicable_caveats`, per entry, with their\n"
+    "    facts; add no other disclaimers. Name the evidence class (\"based\n"
+    "    on recorded campaign history in the CRM\"). State grace-period\n"
+    "    conclusions only: never say an entry is eligible or may be\n"
+    "    included, and never present this as a canonical eligibility\n"
+    "    verdict or an audience commit. Never create campaigns, policies,\n"
+    "    exclusions or import batches for this check. Answer in the user's\n"
+    "    language.\n")
+
+_P16E4_MARKER = (
+    '       configuration-blocked; never report "no violation".\n')
+_P16E4_ADDITION = (
+    '       This applies to the canonical verdict; you may add the\n'
+    '       read-only grace assessment from\n'
+    '       `check_addressed_history_presence`, labeled with its policy\n'
+    '       source.\n')
+
+
+def _replace_once(text: str, marker: str, replacement: str) -> str:
+    if text.count(marker) != 1:
+        raise RuntimeError(
+            "Spec 049 prompt variant: marker not found exactly once: "
+            + marker[:60])
+    return text.replace(marker, replacement)
+
+
+def _presence_prompt_variant(base: str) -> str:
+    text = _replace_once(base, _P8_MARKER, _P8_MARKER + _P8_ADDITION)
+    text = _replace_once(text, _P16C_MARKER, _P16C_REPLACEMENT)
+    if text.count(_P16D_START) != 1 or text.count(_P16D_END) != 1:
+        raise RuntimeError("Spec 049 prompt variant: 16d/16e markers")
+    start = text.index(_P16D_START)
+    end = text.index(_P16D_END)
+    if end <= start:
+        raise RuntimeError("Spec 049 prompt variant: 16d/16e order")
+    text = text[:start] + _P16D_P + text[end:]
+    text = _replace_once(text, _P16E4_MARKER,
+                         _P16E4_MARKER + _P16E4_ADDITION)
+    return text
+
+
+#: Built at import time: a missing marker fails the import.
+AGENT_SYSTEM_PROMPT_PRESENCE = _presence_prompt_variant(AGENT_SYSTEM_PROMPT)
+
+
+def agent_system_prompt() -> str:
+    """The system prompt for the current configuration (Spec 049 D-14)."""
+    if getattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", False):
+        return AGENT_SYSTEM_PROMPT_PRESENCE
+    return AGENT_SYSTEM_PROMPT
+
+
 class AgentLoopError(Exception):
     """Raised when the agent loop cannot proceed."""
 
@@ -572,7 +676,7 @@ async def run_agent_loop(
         ctx.claimed_confirmation = None
         raise AgentLoopError("No chat tools are registered; agent mode unavailable.")
 
-    messages: List[Dict[str, Any]] = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
+    messages: List[Dict[str, Any]] = [{"role": "system", "content": agent_system_prompt()}]
     # Trusted session context: the model may only reference attachments that
     # belong to the current chat session (validated again at execution time).
     context_lines = [

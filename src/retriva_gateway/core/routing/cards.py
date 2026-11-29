@@ -72,6 +72,12 @@ _FAMILY_RULES: Tuple[Tuple[Topic, Tuple[str, ...]], ...] = (
 #: introduced.
 _TOOL_FAMILY_OVERRIDES: Dict[str, Topic] = {
     "search_organizations": Topic.CAMPAIGN,
+    # Spec 049 §8.3: the read-only organization directory (registered
+    # only with AGENT_CRM_PRESENCE_TOOLS_ENABLED) joins the existing
+    # CAMPAIGN family; no new Topic (Spec 040 D-4).  An override for an
+    # unregistered tool derives no card, so the flag-off digest is
+    # unchanged.
+    "search_organization_directory": Topic.CAMPAIGN,
 }
 
 

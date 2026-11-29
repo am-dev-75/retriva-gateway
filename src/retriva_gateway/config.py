@@ -96,6 +96,15 @@ class Settings(BaseSettings):
     # PostgreSQL extension set this false so the schemas (and their
     # token cost) disappear; the tools also all fail typed there.
     AGENT_ACP_TOOLS_ENABLED: bool = True
+    # Spec 049 D-14 (§18 model-facing gate): the read-only
+    # check_addressed_history_presence and search_organization_directory
+    # chat tools, their model-facing projection, the flag-on tool
+    # descriptions/summaries and the 16d-P prompt variant.  Default off:
+    # the registry, cards, catalog digest, system prompt, descriptions
+    # and summaries are byte-identical to the pre-Spec-049 behavior.
+    # Enabling it is the governed Phase 4 deployment step (together with
+    # CRM_PRESENCE_CHECK_ENABLED on the CRM side).
+    AGENT_CRM_PRESENCE_TOOLS_ENABLED: bool = False
     # Max LLM<->tool iterations per chat request (recursion protection).
     AGENT_MAX_TOOL_ITERATIONS: int = 6
     # Per-tool-call timeout in seconds.

@@ -28,6 +28,14 @@ TOOL_NAME = "resolve_campaign_company_list_attachment"
 STAGING_TOOL_NAME = "stage_campaign_company_list_attachment"
 
 
+@pytest.fixture(autouse=True)
+def _presence_flag_off(monkeypatch):
+    """Spec 049 D-14: the pinned strings in this module are the flag-off
+    contract; set the flag explicitly so the pin cannot drift."""
+    from retriva_gateway.config import settings
+    monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", False)
+
+
 def _ctx(attachments=("att_list",)):
     return ToolContext(
         session_id="sess_list",
@@ -430,3 +438,95 @@ def test_prompt_guidance_covers_attached_lists_and_fail_closed():
     assert "Never default such a request to qualification" in prompt
     assert "draft-authoring default" in prompt
     assert "60 days" in prompt
+
+
+class TestSpec049FlagOn:
+    """Spec 049 §8.1 (flag on): resolver projection and summary literals."""
+
+    @pytest.fixture(autouse=True)
+    def _flag_on(self, monkeypatch):
+        from retriva_gateway.config import settings
+        monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED",
+                            True)
+
+    def test_resolve_description_points_to_presence_check(self):
+        tool = build_default_tool_registry().get(TOOL_NAME)
+        assert "check_addressed_history_presence instead" in \
+            tool.description
+        assert "against campaign eligibility or the grace period" not in \
+            tool.description
+
+    @pytest.mark.asyncio
+    async def test_unmatched_verdict_projected_to_code(self):
+        request = AsyncMock(return_value=dict(ZERO_RESOLUTION))
+        with patch("retriva_gateway.agent.tools._crm_request", request):
+            result = await _tool_resolve_campaign_company_list_attachment(
+                {"attachment_id": "att_list"}, _ctx())
+        summary = result["chat_summary"]
+        assert "(NO_RECORDED_MATCH); for past-address or grace-period " \
+            "questions call check_addressed_history_presence" in summary
+        for legacy in ("NOT proven absence",
+                       "NOT a canonical eligibility verdict",
+                       "would not reflect that",
+                       "never call it proof of absence",
+                       "no grace-period violation is attributable"):
+            assert legacy not in summary
+        for entry in result["unresolved"]:
+            if "verdict" in entry:
+                assert entry["verdict"] == {"code": "NO_RECORDED_MATCH"}
+        assert "never extend it to matched or ambiguous entries." in summary
+
+    @pytest.mark.asyncio
+    async def test_matched_summary_keeps_fail_closed_and_points_to_presence(
+            self):
+        request = AsyncMock(return_value=dict(MIXED))
+        with patch("retriva_gateway.agent.tools._crm_request", request):
+            result = await _tool_resolve_campaign_company_list_attachment(
+                {"attachment_id": "att_list"}, _ctx())
+        summary = result["chat_summary"]
+        assert "configuration-blocked" in summary
+        assert "never report 'eligible' for them" in summary
+        assert "never report 'no violation'" not in summary
+        assert "labeled CRM_DEFAULT, never persisted" in summary
+
+    @pytest.mark.asyncio
+    async def test_other_unresolved_point_to_near_miss_search(self):
+        request = AsyncMock(return_value=dict(RESOLUTION))
+        with patch("retriva_gateway.agent.tools._crm_request", request):
+            result = await _tool_resolve_campaign_company_list_attachment(
+                {"attachment_id": "att_list"}, _ctx())
+        summary = result["chat_summary"]
+        assert "search near-misses with search_organization_directory" in \
+            summary
+        assert "ask for the legal names or canonical IDs" not in summary
+
+    @pytest.mark.asyncio
+    async def test_unknown_campaign_retry_summary(self):
+        calls = []
+
+        async def fake_call(method, path, *, body=None, params=None):
+            calls.append(dict(body or {}))
+            if len(calls) == 1:
+                raise ToolExecutionError(
+                    "CAMPAIGN_NOT_FOUND", "campaign not found",
+                    http_status=404)
+            return [{"organization_id": "org_1",
+                     "state": "CONFIGURATION_BLOCKED"}]
+
+        with patch("retriva_gateway.agent.tools._cg_call", fake_call):
+            result = await _cg_evaluate_eligibility(
+                {"organization_ids": ["org_1"],
+                 "campaign": "2026-ZERO-EU"},
+                ToolContext(session_id="s", kb_id="default"))
+        summary = result["chat_summary"]
+        assert "every canonical verdict is configuration-blocked; do not " \
+            "report a canonical 'no violation'" in summary
+        assert "call check_addressed_history_presence" in summary
+        assert "CRM default (60 days, labeled CRM_DEFAULT, never " \
+            "persisted)" in summary
+
+    def test_flag_on_prompt_replaces_16d(self):
+        from retriva_gateway.agent.loop import agent_system_prompt
+        prompt = agent_system_prompt()
+        assert "16d-P." in prompt
+        assert "NOT proven absence" not in prompt
