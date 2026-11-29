@@ -1,9 +1,11 @@
 # Spec 050 — Capability-Grounded Multi-Plane Routing, Knowledge-Base Tool, and Typed Plane Preference
 
 Spec pack: `050-capability-grounded-multi-plane-routing`
-Status: **PROPOSED** (Phase 0 governance pack, revision 3; owner
-acceptance reserved; implementation **NOT AUTHORIZED** until the owner
-explicitly marks this pack and ADR-049 `ACCEPTED`)
+Status: **ACCEPTED** by the owner on 2026-11-29 (revision 3), with
+every open point in §17 accepted at its proposed default. Phase 1 onward
+is authorized through the gates in `plan.md`; Phase 4 (shadow on
+`cust_0007`, live fixtures) and Phase 5 (active, walkthrough) remain
+owner-reserved deployment steps (§37).
 Number: 050 (project-wide specification sequence; allocated
 2026-11-28 in `retriva-core/docs/governance/spec-adr-registry.yaml`
 before first presentation, Constitution §43)
@@ -2263,6 +2265,13 @@ non-routing failures (`tests/test_gateway.py::test_kbs_list_translates_core_resp
 They must not hide new failures.
 
 ## 17. Open points for the owner
+
+Owner decision (2026-11-29): all OP-1 to OP-29 accepted at the
+proposed default in the table below. Three defaults are deferred owner
+actions, not settled facts: OP-1 (the owner validates the 194 seed
+labels before Phase 1 ends; only validated cases gate), OP-18 (live
+fixture recording at Phase 4 entry) and OP-25 / OP-11 (the `cust_0007`
+v2 timeout configuration change at Phase 4).
 
 Most important first. Numbers are stable from revision 1; OP-22…OP-25
 were added in revision 2 and OP-26…OP-29 in revision 3. The column

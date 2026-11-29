@@ -1,7 +1,10 @@
 # Addendum — forced adjacent ambiguity enters read-only admission (2026-11-11)
 
-Status: PROPOSED (implementation prepared; owner review is the
-acceptance gate under Constitution §37)
+Status: ACCEPTED by the owner on 2026-11-29 through Spec 050 OP-13
+(`retriva-gateway/specs/050-capability-grounded-multi-plane-routing/`),
+with its admission amended by Spec 050 U-3 / D-32 / D-23: on Spec 050
+Phase 1 the adjacent-ambiguity class enters the forced `READ_ARTIFACT`
+loop instead of `destructive=False` admission (recorded in ADR-049).
 Scope: Gateway forced-routing override (`force_deterministic`)
 Governing specs: Spec 040 (catalog-driven semantic routing) and its
 2026-11-09 routing-override addendum; Spec 001 (deterministic safety

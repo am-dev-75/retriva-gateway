@@ -1,11 +1,11 @@
 # ADR-049: Safety-only deterministic patterns, a typed tool-effect contract, set-valued plane routing, a pure-read default, a knowledge-base tool, and a typed plane preference
 
-- **Status:** PROPOSED (revision 3, 2026-11-29). Owner acceptance is
-  reserved (OD-4). Implementation is **NOT AUTHORIZED** until the owner
-  explicitly marks this ADR and Spec 050 `ACCEPTED`.
+- **Status:** ACCEPTED by the owner on 2026-11-29 (revision 3), with the
+  Spec 050 open points accepted at their proposed defaults.
+  Implementation of Spec 050 is authorized through its gates.
 - **Date:** 2026-11-28 (revision 3: 2026-11-29)
 - **Deciders:** the Retriva owner. OD-1 and OD-4 were given by direct
-  owner answers on 2026-11-28. Acceptance of this ADR is pending.
+  owner answers on 2026-11-28. The owner accepted this ADR on 2026-11-29.
 - **Scope:**
   - `retriva-gateway`: routing, plane resolution, agent-loop admission
     and the tool-effect contract, the knowledge-base tool, the typed
