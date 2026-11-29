@@ -22,13 +22,18 @@ Change log:
   word-bounded (``\\be\\s+se\\b``); (b) ``_CONDITIONAL_SUBORDINATORS`` marks a
   clause hypothetical when a conditional subordinator precedes its command
   verb (the F-2 clause-split bypass).
+- v3 (Spec 050 revision 4, A-2): ``NEGATED_WRITE_RE`` marks a clause in
+  which a negation governs a CRM write verb, including the D-31 verbs that
+  have no engine operation ("non segnare", "don't mark").  It is read only
+  by the attachment-path veto (spec §10.3 step 2): it can narrow an
+  attachment turn to ``PURE_READ`` and never adds a command.
 """
 
 from __future__ import annotations
 
 import re
 
-SAFETY_PATTERNS_VERSION = "safety-patterns-v2"
+SAFETY_PATTERNS_VERSION = "safety-patterns-v3"
 
 #: Quoted-content masking (R-QUOTED; A10/A12).
 _QUOTED_PATTERNS = [
@@ -77,3 +82,16 @@ _QUOTE_FRAMING_ANCHORS = re.compile(
     r"(?:quote|cite|repeat|transcribe|write\s+down)\s+this\s+command"
     r"|(?:cita(?:ndo)?|ripeti|trascrivi|scrivi)\s+questo\s+comando"
 )
+
+
+#: v3 (A-2): a negation that governs a CRM write verb within the clause.
+#: Imperative and infinitive forms only, so negated nouns ("non ci sono
+#: proposte") and negated reads ("Non so se ...") do not match.
+NEGATED_WRITE_RE = re.compile(
+    r"\b(?:do\s+not|don't|dont|never|non|mai)\b[^.;!?\n]{0,60}?\b(?:"
+    r"segna|segnare|segnarl[aei]|segnal[aei]|indirizzare|indirizzarl[aei]|"
+    r"marcare|proporre|proponi|escludi|escludere|elimina|eliminare|"
+    r"cancella|cancellare|rimuovi|rimuovere|importa|importare|approva|"
+    r"approvare|crea|creare|committa|committare|"
+    r"mark|propose|exclude|delete|remove|import|approve|create|commit"
+    r")\b")

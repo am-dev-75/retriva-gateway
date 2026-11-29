@@ -161,6 +161,7 @@ def is_bare_affirmative_message(message: str) -> bool:
 
 # Spec 050 §5.4: the governed safety patterns live in their own manifest.
 from retriva_gateway.core.routing.safety_patterns import (  # noqa: E402
+    NEGATED_WRITE_RE,
     _CONDITIONAL_SUBORDINATORS,
     _HYPOTHETICAL_ANCHORS,
     _QUOTE_FRAMING_ANCHORS,
@@ -959,6 +960,11 @@ class DeterministicResult:
     #: selects a tool or authorizes anything.  Empty when no clause
     #: carries such a match.
     workflow_intents: Tuple["Intent", ...] = ()
+    #: Spec 050 revision 4 (A-2): the veto reasons carried by ANY clause
+    #: (NEGATION, HYPOTHETICAL), whichever rule won; NEGATION also when a
+    #: clause matches the governed ``NEGATED_WRITE_RE``.  Detection-only:
+    #: read by the attachment-path veto, which can only narrow.
+    clause_vetoes: Tuple[ReasonCode, ...] = ()
     #: R-CAMPAIGN-COUNT only: the optional lifecycle filter the request
     #: names ('completed'/'done'/'finished' -> COMPLETED).  Routing
     #: metadata only — it selects no tool and carries no authorization.
@@ -1101,7 +1107,8 @@ class DeterministicEngine:
     @staticmethod
     def _with_workflow_intents(result: DeterministicResult,
                                scan: "_MessageScan") -> DeterministicResult:
-        """Attach the detection-only ``workflow_intents`` (W-2).
+        """Attach the detection-only ``workflow_intents`` (W-2) and
+        ``clause_vetoes`` (A-2).
 
         Strong matches count in every clause.  Weak matches (pronoun or
         generic-resource objects) count only outside the clauses that carry
@@ -1119,9 +1126,16 @@ class DeterministicEngine:
                 continue
             if match.intent not in seen:
                 seen.append(match.intent)
-        if not seen:
+        vetoes = []
+        if any(c.negated or NEGATED_WRITE_RE.search(c.text)
+               for c in scan.clauses):
+            vetoes.append(ReasonCode.NEGATION)
+        if any(c.hypothetical for c in scan.clauses):
+            vetoes.append(ReasonCode.HYPOTHETICAL)
+        if not seen and not vetoes:
             return result
-        return dataclasses.replace(result, workflow_intents=tuple(seen))
+        return dataclasses.replace(result, workflow_intents=tuple(seen),
+                                   clause_vetoes=tuple(vetoes))
 
     def _ordered_rules(self):
         """Rules in explicit priority order (never incidental source order)."""

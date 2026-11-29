@@ -251,6 +251,8 @@ def test_every_seed_case_verdict_matches_snapshot():
             "writes_allowed": verdict.writes_allowed,
             "write_suspected": verdict.write_suspected,
             "quoted_spans_masked": verdict.quoted_spans_masked,
+            # Revision 4 (A-10): the attachment outcome depends on it.
+            "vetoed": verdict.vetoed,
         }, case["case_id"]
 
 

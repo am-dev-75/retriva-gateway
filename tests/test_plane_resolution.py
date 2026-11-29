@@ -11,7 +11,11 @@ from retriva_gateway.core.routing.clarifications import (
     WRITE_NOT_RECOGNIZED_TEMPLATES,
     write_not_recognized,
 )
+from retriva_gateway.core.routing.clarifications import (
+    attachment_write_unclear,
+)
 from retriva_gateway.core.routing.plane_resolution import (
+    ATTACHMENT_WRITE_UNCLEAR,
     CLARIFY_CONSEQUENTIAL,
     CLARIFY_KB_SELECTED,
     CLARIFY_TEMPLATE,
@@ -24,7 +28,11 @@ from retriva_gateway.core.routing.plane_resolution import (
     resolve_planes,
     router_call_needed,
 )
-from retriva_gateway.core.routing.safety import SafetyClass, SafetyVerdict
+from retriva_gateway.core.routing.safety import (
+    SafetyClass,
+    SafetyVerdict,
+    safety_verdict,
+)
 from retriva_gateway.core.routing.schema_v3 import parse_decision_v3
 
 C = SafetyClass
@@ -96,7 +104,10 @@ def test_router_calls_on_attachment():
     assert router_call_needed(v(C.T2), "attachment", "active") is False
     assert router_call_needed(v(vetoed=True, writes=False), "attachment",
                               "active") is False
-    for cls in (C.T1B_READ, C.T1B_WORKFLOW, C.T3, C.T4, C.NON_TERMINAL):
+    # Revision 4: T3 and T1b-read are engine-decided here too (A-2, A-11).
+    for cls in (C.T3, C.T1B_READ):
+        assert router_call_needed(v(cls), "attachment", "active") is False
+    for cls in (C.T1B_WORKFLOW, C.T4, C.NON_TERMINAL):
         assert router_call_needed(v(cls), "attachment", "active") is True
 
 
@@ -269,11 +280,119 @@ def test_attachment_commands_keep_full(cls):
 
 def test_attachment_not_referenced_narrows_to_plain_turn():
     r = resolve_planes(v(), path="attachment", mode="active",
-                       decision=d(("KB",), attachment=False))
+                       decision=d(("KB",), attachment=False),
+                       plain_verdict=v())
     assert (r.kind, r.plane_source) == (RAG, "router")
+    # T1b-read: READ_ARTIFACT from the engine, with no router (A-11).
     r = resolve_planes(v(C.T1B_READ), path="attachment", mode="active",
-                       decision=d(attachment=False))
-    assert r.admission == "READ_ARTIFACT"
+                       decision=None)
+    assert (r.admission, r.plane_source) == ("READ_ARTIFACT", "engine")
+
+
+def test_attachment_narrowing_needs_the_plain_verdict():
+    """Without the plain-turn verdict the turn cannot be narrowed (A-1)."""
+    r = resolve_planes(v(), path="attachment", mode="active",
+                       decision=d(("KB",), attachment=False))
+    assert (r.admission, r.plane_source) == ("FULL", "attachment")
+
+
+def test_attachment_t3_is_its_clarification():
+    r = resolve_planes(v(C.T3), path="attachment", mode="active",
+                       decision=d(attachment=True))
+    assert (r.kind, r.admission) == (TODAY, "NONE")
+
+
+def test_attachment_write_not_about_the_file_asks():
+    """A-4: write_requested with attachment_referenced=false asks whether
+    the file is meant, instead of WRITE_NOT_RECOGNIZED."""
+    r = resolve_planes(v(), path="attachment", mode="active",
+                       decision=d(write=True, attachment=False),
+                       plain_verdict=v())
+    assert r.kind == ATTACHMENT_WRITE_UNCLEAR
+    assert attachment_write_unclear("it").startswith(
+        "Vuoi applicare l'operazione al file allegato?")
+
+
+ATTACHMENT_MESSAGES = [
+    "Spiegami come funziona il grace period secondo la documentazione.",
+    "Quante campagne abbiamo fatto nel 2025?",
+    "Segna come indirizzate le aziende della campagna 2026-ZERO-EU.",
+    "Elimina tutte le aziende importate ieri.",
+    "Mark ACME as addressed in campaign 2026-ZERO-EU.",
+    "Attiva l'ACP",
+    "Importa il file allegato come storico della campagna 2026-CRA-IT.",
+    "Crea la campagna 2026-ZERO-EU",
+    "Quali fornitori abbiamo in Germania?",
+]
+
+
+@pytest.mark.parametrize("message", ATTACHMENT_MESSAGES)
+@pytest.mark.parametrize("dec", [
+    d(("KB",), attachment=False), d(attachment=False),
+    d(("DATA", "KB"), attachment=False),
+    d((), clarify=True, reason="OUT_OF_SCOPE", attachment=False)])
+def test_non_referencing_attachment_turn_equals_plain_turn(message, dec):
+    """A-1: a confident attachment_referenced=false turn is resolved
+    exactly like the same plain turn (same kind, admission, planes and
+    source), except T3/T1b-read/vetoed turns, which never reach the
+    router on this path."""
+    from retriva_gateway.core.routing.pipeline import route_non_streaming
+    routed = route_non_streaming(message)
+    att = safety_verdict(routed, path="attachment")
+    plain = safety_verdict(routed, path="auto")
+    served = resolve_planes(att, path="attachment", mode="active",
+                            decision=dec, plain_verdict=plain)
+    if not router_call_needed(att, "attachment", "active"):
+        return
+    expected = resolve_planes(plain, path="auto", mode="active",
+                              decision=dec)
+    assert served == expected, message
+
+
+def test_t4_shape_not_about_the_file_gets_its_clarification():
+    from retriva_gateway.core.routing.pipeline import route_non_streaming
+    routed = route_non_streaming(
+        "Mark ACME as addressed in campaign 2026-ZERO-EU.")
+    served = resolve_planes(
+        safety_verdict(routed, path="attachment"), path="attachment",
+        mode="active", decision=d(write=True, attachment=False),
+        plain_verdict=safety_verdict(routed, path="auto"))
+    assert (served.kind, served.admission) == (TODAY, "NONE")
+
+
+@pytest.mark.parametrize("message", [
+    "Non segnare come indirizzate le aziende del file allegato: dimmi "
+    "solo quante sono.",
+    "E se importassimo il file come storico della campagna 2026-CRA-IT? "
+    "Poi approva l'ACP acpver_123",
+    "Don't mark these companies as addressed, just count them.",
+    "Non creare la campagna 2026-ZERO-EU, dimmi solo se esiste già",
+])
+def test_attachment_veto_covers_every_clause(message):
+    """A-2: negated / hypothetical clauses are vetoed whatever rule won,
+    including negated D-31 verbs, and never get FULL."""
+    from retriva_gateway.core.routing.pipeline import route_non_streaming
+    att = safety_verdict(route_non_streaming(message), path="attachment")
+    assert att.vetoed and not att.writes_allowed
+    for dec in (None, d(attachment=True), d(attachment=False)):
+        r = resolve_planes(att, path="attachment", mode="active",
+                           decision=dec)
+        assert r.admission == "PURE_READ"
+
+
+@pytest.mark.parametrize("message", [
+    "Importa il file allegato come storico della campagna 2026-CRA-IT.",
+    "Crea una bozza della campagna 2026-ZERO-EU con le aziende del file "
+    "allegato.",
+    "Verifica che per nessuna di queste aziende ci siano contatti negli "
+    "ultimi 90 giorni",
+])
+def test_attachment_workflows_are_not_vetoed(message):
+    """The broader veto does not catch the accepted attachment
+    workflows (acceptance §5)."""
+    from retriva_gateway.core.routing.pipeline import route_non_streaming
+    att = safety_verdict(route_non_streaming(message), path="attachment")
+    assert not att.vetoed
 
 
 def test_attachment_referenced_or_failure_keeps_full():
@@ -315,7 +434,9 @@ def test_router_never_raises_admission(cls, path):
             r = resolve_planes(verdict, path=path, mode="active",
                                decision=dec)
             if r.kind == LOOP and r.plane_source != "attachment":
-                # Every routed loop is a read admission.
+                # Every routed loop is a read admission; the attachment
+                # path's FULL (plane_source="attachment") is the D-16
+                # exception (A-6).
                 assert r.admission in ("PURE_READ", "READ_ARTIFACT")
             if baseline.admission != "NONE" and r.admission != "NONE":
                 assert ADMISSION_RANK[r.admission] <= \

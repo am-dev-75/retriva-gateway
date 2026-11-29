@@ -127,6 +127,16 @@ def safety_verdict(routed, path: str = "auto") -> SafetyVerdict:
         return SafetyVerdict(SafetyClass.T5, False, hints=hints)
     if routed.claimed is not None or routed.resolved is not None:
         return SafetyVerdict(SafetyClass.T2, True, hints=hints)
+    if path == "attachment":
+        # Revision 4 (A-2): the attachment veto sees every clause, whatever
+        # rule won (a hypothetical clause inside a multi-intent message, a
+        # negated D-31 write verb), and is decided before the T1/T3/T4
+        # classes.  It can only narrow the turn to PURE_READ.
+        clause_vetoes = set(getattr(engine, "clause_vetoes", ()) or ())
+        if (reasons & VETO_REASONS) or clause_vetoes:
+            return SafetyVerdict(SafetyClass.NON_TERMINAL, False,
+                                 quoted_spans_masked=quoted, hints=hints,
+                                 vetoed=True)
     if route == "AGENT_LOOP" and engine is not None:
         if ops:
             return SafetyVerdict(SafetyClass.T1A, True, hints=hints)

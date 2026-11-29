@@ -552,6 +552,9 @@ def dataclass_fields_are_classification_only(result) -> bool:
         # across clauses (closed Intent tuple, detection-only; read by the
         # safety verdict, never selects a tool or authorizes anything).
         "workflow_intents",
+        # Spec 050 revision 4 (A-2): veto reasons of any clause (closed
+        # ReasonCode tuple, detection-only; read by the attachment veto).
+        "clause_vetoes",
         # Campaign count: the optional COMPLETED lifecycle filter named
         # by the request (closed string metadata; selects no tool and
         # carries no authorization).
@@ -720,7 +723,7 @@ def test_split_clauses_fixtures(message, clauses):
 
 def test_safety_patterns_live_in_the_governed_manifest():
     from retriva_gateway.core.routing import deterministic, safety_patterns
-    assert safety_patterns.SAFETY_PATTERNS_VERSION == "safety-patterns-v2"
+    assert safety_patterns.SAFETY_PATTERNS_VERSION == "safety-patterns-v3"
     for name in ("_HYPOTHETICAL_ANCHORS", "_CONDITIONAL_SUBORDINATORS",
                  "_QUOTE_FRAMING_ANCHORS", "_QUOTED_PATTERNS"):
         assert getattr(deterministic, name) is getattr(safety_patterns, name)

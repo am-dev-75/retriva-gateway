@@ -129,3 +129,23 @@ def write_not_recognized(language: str) -> str:
     """The localized WRITE_NOT_RECOGNIZED text (``it`` or ``en``)."""
     return WRITE_NOT_RECOGNIZED_TEMPLATES.get(
         language, WRITE_NOT_RECOGNIZED_TEMPLATES["en"])
+
+
+#: Spec 050 revision 4 (A-4): an attachment-session turn that asks for a
+#: change but that the router judged not to be about the attached file.
+#: Closed text; never echoes the message or names a tool.
+ATTACHMENT_WRITE_UNCLEAR_TEMPLATES = {
+    "it": ("Vuoi applicare l'operazione al file allegato? Se sì, "
+           "riformula la richiesta citando il file allegato (per esempio "
+           "\"le aziende del file allegato\"); altrimenti indica a quali "
+           "dati si riferisce."),
+    "en": ("Do you want to apply this operation to the attached file? If "
+           "so, rephrase the request mentioning the attached file (for "
+           "example \"the companies in the attached file\"); otherwise, "
+           "say which records it refers to."),
+}
+
+
+def attachment_write_unclear(language: str) -> str:
+    return ATTACHMENT_WRITE_UNCLEAR_TEMPLATES.get(
+        language, ATTACHMENT_WRITE_UNCLEAR_TEMPLATES["en"])

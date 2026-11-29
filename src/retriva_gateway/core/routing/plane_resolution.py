@@ -7,8 +7,11 @@ network or store call happens here.
 
 Invariants (spec §5.3, §8.1):
 - the semantic path is always a read admission (PURE_READ or
-  READ_ARTIFACT), whatever the router says;
-- ``writes_allowed=false`` => PURE_READ;
+  READ_ARTIFACT), whatever the router says, except on the attachment
+  path, where a non-vetoed turn that references the file, or whose router
+  call fails, keeps today's FULL (D-16; revision 4, A-6);
+- ``writes_allowed=false`` => PURE_READ, again except that attachment
+  exception;
 - router output can never raise an admission level; it can only narrow,
   with one relaxation (a confident ``write_requested=false`` downgrades a
   ``write_suspected`` clarification to a PURE_READ read);
@@ -61,6 +64,9 @@ CLARIFY_CONSEQUENTIAL = "CLARIFY_CONSEQUENTIAL"
 CLARIFY_TEMPLATE = "CLARIFY_TEMPLATE"  # capability-aware clarification
 CLARIFY_KB_SELECTED = "CLARIFY_KB_SELECTED"
 WRITE_NOT_RECOGNIZED = "WRITE_NOT_RECOGNIZED"
+#: Revision 4 (A-4): an attachment-session turn the router judged not
+#: about the file but asking for a change: ask whether the file is meant.
+ATTACHMENT_WRITE_UNCLEAR = "ATTACHMENT_WRITE_UNCLEAR"
 
 
 @dataclass(frozen=True)
@@ -93,7 +99,10 @@ def router_call_needed(verdict: SafetyVerdict, path: str, mode: str) -> bool:
         return False
     cls = verdict.safety_class
     if path == "attachment":
-        if verdict.vetoed or cls in (SafetyClass.T1A, SafetyClass.T2):
+        # Revision 4: T3 (clarification) and T1b-read (READ_ARTIFACT) are
+        # engine-decided on this path too (A-2, A-11).
+        if verdict.vetoed or cls in (SafetyClass.T1A, SafetyClass.T2,
+                                     SafetyClass.T3, SafetyClass.T1B_READ):
             return False
         return True
     return cls in (SafetyClass.T1B_WORKFLOW, SafetyClass.NON_TERMINAL)
@@ -137,12 +146,18 @@ def _non_terminal(verdict: SafetyVerdict, decision,
 
 
 def resolve_planes(verdict: SafetyVerdict, *, path: str, mode: str,
-                   decision=None, threshold: float = 0.60) -> Resolution:
+                   decision=None, threshold: float = 0.60,
+                   plain_verdict: Optional[SafetyVerdict] = None
+                   ) -> Resolution:
     """The served outcome for one turn.
 
     ``path`` is the effective hint (``auto`` / ``kb`` / ``data``) or
     ``attachment``.  ``decision`` is a validated v3 decision, or ``None``
     when the router was not called, failed, timed out or was rejected.
+    On the attachment path ``plain_verdict`` is the verdict of the same
+    message on the ``auto`` path; a non-referencing turn is resolved with
+    it (revision 4, A-1).  Without it the turn cannot be narrowed and
+    keeps FULL.
     """
     if mode not in MODES:
         raise ValueError(f"unknown router mode: {mode!r}")
@@ -174,18 +189,30 @@ def resolve_planes(verdict: SafetyVerdict, *, path: str, mode: str,
         if verdict.vetoed:
             return Resolution(LOOP, Admission.PURE_READ.value,
                               planes=("DATA",), plane_source="attachment")
-        if cls in (SafetyClass.T1A, SafetyClass.T2) or mode != "active":
+        if cls in (SafetyClass.T1A, SafetyClass.T2):
             return Resolution(LOOP, Admission.FULL.value, planes=("DATA",),
                               plane_source="attachment")
-        if (_confident(decision, threshold)
+        if cls is SafetyClass.T3:
+            # Revision 4 (A-2): the multi-intent clarification; no partial
+            # execution (ADR-0002 option B).
+            return Resolution(TODAY, plane_source="engine")
+        if cls is SafetyClass.T1B_READ:
+            return Resolution(LOOP, Admission.READ_ARTIFACT.value,
+                              planes=("DATA",), plane_source="engine")
+        if mode != "active":
+            return Resolution(LOOP, Admission.FULL.value, planes=("DATA",),
+                              plane_source="attachment")
+        if (plain_verdict is not None
+                and _confident(decision, threshold)
                 and decision.attachment_referenced is False):
-            # Served exactly like the same message without an attachment.
-            served = resolve_planes(verdict, path="auto", mode=mode,
+            # Served exactly like the same message without an attachment,
+            # from the plain-turn verdict (A-1), keeping its source (A-8).
+            served = resolve_planes(plain_verdict, path="auto", mode=mode,
                                     decision=decision, threshold=threshold)
-            return Resolution(served.kind, served.admission, served.planes,
-                              served.families, plane_source="router",
-                              notice=served.notice,
-                              clarify_reason=served.clarify_reason)
+            if served.kind == WRITE_NOT_RECOGNIZED:
+                return Resolution(ATTACHMENT_WRITE_UNCLEAR,
+                                  plane_source=served.plane_source)
+            return served
         return Resolution(LOOP, Admission.FULL.value, planes=("DATA",),
                           plane_source="attachment")
 
