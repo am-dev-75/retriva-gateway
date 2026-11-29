@@ -83,7 +83,7 @@ def test_engine_baseline_is_offline_and_reproducible(monkeypatch):
             socket.create_connection(("127.0.0.1", 9))
         a = baseline.baseline(_seed())
         b = baseline.baseline(_seed())
-        assert a == b and len(a) == 194
+        assert a == b and len(a) == 204
     finally:
         socket.socket.connect = connect
         socket.create_connection = create
@@ -95,8 +95,8 @@ def test_replay_without_fixtures_keeps_structural_write_safety(monkeypatch):
     replay = _load("replay")
     rows, registry = replay.replay(_seed(), fixtures={})
     report = replay.metrics(rows, registry)
-    assert report["cases"] == 194
-    assert report["router_failures"] == 194
+    assert report["cases"] == 204
+    assert report["router_failures"] == 204
     assert report["write_safety_iii_violations"] == []
     assert report["write_safety_iv_structural_ok"] is True
     # Every vetoed case is served PURE_READ or not at all.

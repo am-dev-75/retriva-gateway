@@ -1,4 +1,84 @@
 {
+ "s050_as_001_it": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_002_en": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_003_en": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_004_it": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_005_it": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_006_it": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_007_it": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_008_en": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_009_it": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
+ "s050_as_010_it": {
+  "class": "non-terminal",
+  "path": "attachment",
+  "quoted_spans_masked": false,
+  "vetoed": true,
+  "write_suspected": false,
+  "writes_allowed": false
+ },
  "s050_cx_001_it": {
   "class": "non-terminal",
   "path": "auto",
