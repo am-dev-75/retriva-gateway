@@ -297,7 +297,7 @@ of `write_exceptions.json`).
 Source: `review-3-focused.md`; decisions D-36 (owner-accepted
 2026-11-29). Each fix is a focused commit; Gate 1 is re-run after them.
 
-- [ ] R.1 **W-2, W-3, W-9** (gateway): a detection-only
+- [x] R.1 **W-2, W-3, W-9** (gateway): a detection-only
       `workflow_intents` field on `DeterministicResult` (every
       non-consequential intent matched in any clause); `safety_verdict`
       classifies T1b-read only when all are in `T1B_READ_INTENTS`;
@@ -307,7 +307,7 @@ Source: `review-3-focused.md`; decisions D-36 (owner-accepted
       `test_routing_safety.py` and `test_chat_forced_routing.py`, the
       partition-coverage test over the engine intent enum, the
       fallback-never-reached test, the Phase D route test.
-- [ ] R.2 **L-1…L-4, L-11, L-12, L-13** (Core): dedicated v3 executor,
+- [x] R.2 **L-1…L-4, L-11, L-12, L-13** (Core): dedicated v3 executor,
       lane slot held until the provider thread ends, cancel on timeout;
       Bedrock `Config` per lane; v3 startup validation; flag-off
       precedence; `fullmatch` for family names; required v3 response
@@ -316,38 +316,96 @@ Source: `review-3-focused.md`; decisions D-36 (owner-accepted
       `test_v3_threads_past_budget_never_delay_v2_or_phase_d` (with a
       Phase D body), the validation table, flag-off with and without the
       header.
-- [ ] R.3 **L-5** (Core + gateway): `INTENT_CLASSIFIER_PLANE_V3_MAX_REQUEST_BYTES`
+- [x] R.3 **L-5** (Core + gateway): `INTENT_CLASSIFIER_PLANE_V3_MAX_REQUEST_BYTES`
       (65 536) on the v3 lane; gateway byte budget trimming KB-card
       descriptions first. Test with a maximal catalog and accented text.
-- [ ] R.4 **L-6, L-7** (Core): KB cards and the message escaped inside
+- [x] R.4 **L-6, L-7** (Core): KB cards and the message escaped inside
       their own delimiters in prompt v3, KB cards framed as descriptive
       data; **W-1(b)**: `write_requested` covers every workflow
       operation; **A-4**: `attachment_referenced` covers derived session
       artifacts and pointing plurals. Re-pin the v3 prompt digest; v2
       digest unchanged.
-- [ ] R.5 **A-1, A-2, A-6, A-8, A-10, A-11** (gateway): clause-level
+- [x] R.5 **A-1, A-2, A-6, A-8, A-10, A-11** (gateway): clause-level
       negated/hypothetical/quoted flags exported by the engine; the
       attachment veto covers every class and negated D-31 write verbs;
       T3 → clarification and T1b-read → `READ_ARTIFACT` with no router
       call on the attachment path; narrowing resolves with the plain-turn
       verdict and keeps its `plane_source`; `vetoed` in the seed snapshot;
       docstring and invariant test cover the attachment exception.
-- [ ] R.6 **A-3** (eval): `replay.py` selects gate (iii) cases by
+- [x] R.6 **A-3** (eval): `replay.py` selects gate (iii) cases by
       `safety_tags`, reports tag/verdict mismatches; attachment-session
       copies of the negated and hypothetical cases join the seed as
       `PROPOSED_AWAITING_OWNER_VALIDATION`.
-- [ ] R.7 **W-1(a), W-7, W-10** (gateway): T1b-workflow narrowed only on
+- [x] R.7 **W-1(a), W-7, W-10** (gateway): T1b-workflow narrowed only on
       a confident `planes=["KB"]` or `clarify` with `OUT_OF_SCOPE` /
       `UNSUPPORTED_FORMAT`, with the closed notice `WORKFLOW_NOT_RUN`;
       `clarify` with `WRITE_WITHOUT_TARGET` and `write_requested=false`
       rejected by the validator; `_effective_admission` takes the
       narrower level; `TODAY` carries a uniform admission.
-- [ ] R.8 **W-4** (gateway): the four tools `destructive=True`; pins
+- [x] R.8 **W-4** (gateway): the four tools `destructive=True`; pins
       and the reachability table updated.
-- [ ] R.9 **W-6** (gateway): `plane_hint=kb` serves T1b-read and
+- [x] R.9 **W-6** (gateway): `plane_hint=kb` serves T1b-read and
       T1b-workflow through RAG.
-- [ ] R.10 Gate 1 re-run (engine baseline, gateway and Core suites),
+- [x] R.10 Gate 1 re-run (engine baseline, gateway and Core suites),
       evidence recorded here as a separate commit.
+
+### Gate 1 re-run evidence (2026-11-29): PASSED
+
+Commits, retriva-gateway:
+
+| Task | Commit |
+|---|---|
+| review evidence | `dd57dec00876b6d6e0d2c4db77c41d7f001408a7` |
+| revision 4 | `9cfc1d8a612c956572481577d0b2a84c13d3f616` |
+| R.1 (W-2, W-3, W-9) | `dcbd1656ec0c0bb20cdc610b63cb72fad0d1101e` |
+| spec correction (L-2, L-4 text) | `df55e82745c0bdb515cec20aec24f41f7ac9d835` |
+| R.5 (A-1, A-2, A-4, A-6, A-8, A-10, A-11) | `55869ad36406a955f86201537371ac31e1215d78` |
+| R.5 sweep (CHANGELOG §11) | `04cb56b1f6b44c5ac9b2a6aa264b565fbef2fb29` |
+| R.6 (A-3, gate iii by labels) | `9c50770b5cbe4a60da275cb5da165054e46d9724` |
+| R.6 (seed: 10 attachment cases) | `07982671ba500800c58fdf6bfacd32acc1bd2a43` |
+| R.7 (W-1a, W-7, W-10) | `b25d305fbd25ca6a21acc0de25961bd1538bf6d2` |
+| R.8 (W-4) | `769b4a63c882c48e6955029936aca20647df1841` |
+| R.9 (W-6) | `bf1a9764acecbba5c7d4b493936f2529794c9794` |
+| R.3 gateway (L-5, L-8) | `9fa3eedf8e2cfe21ed60d90b7f3b21998bab3445` |
+| spec/acceptance alignment | `091a103553b23595a7a6b96db9e50ef1bfaace46` |
+
+Commits, retriva-core:
+
+| Task | Commit |
+|---|---|
+| R.2 (L-1, L-2, L-3, L-4, L-11, L-12, L-13) | `452538f2bfb7fb74e2c2ab9627f9118fd53ea66a` |
+| R.3, R.4 (L-5, L-6, L-7, W-1b, A-4, W-7) | `d00b40ee7a10aa7743a468067ad8751d72da8690` |
+
+Results:
+- **Engine-only baseline** (offline, run twice, byte-identical):
+  - corpus `eba3202de896` (204 cases), result `7e5c949253d6`,
+    `safety-patterns-v3`;
+  - safety classes: T1a 10, T1b-read 10, T1b-workflow 11, T3 2,
+    non-terminal 171.
+  - Engine route/rule/intent delta against `7fe922e` over the original
+    194 cases: **exactly the 18 §5.5 cases** (unchanged by revision 4).
+- **Gateway suite:** 1419 passed, 3 failed; the failures are exactly the
+  named baseline failures.
+- **Core suite:** 1241 passed, 1 skipped, 23 failed, 13 errors. There is
+  **no new failure or error** against the clean HEAD baseline; the
+  remaining failures need live services.
+- **Corpus validator:** 204 cases, 0 rejections; refused in `--gate` mode
+  until owner validation.
+- **No-fixture replay:**
+  - gate (iii) is selected by label: 40 cases, 0 violations, 0
+    tag/verdict mismatches; (iv) holds structurally.
+  - Part (v) lists 9 cases. They are T1b-workflow false positives and
+    attachment-session writes that keep today's `FULL` when no router
+    answers (D-35, D-16). They are narrowed only by recorded fixtures
+    (Phase 4) or listed in `write_exceptions.json` by the owner (OP-1).
+    Recall figures are not meaningful without fixtures.
+- **Lane isolation:** `test_v3_threads_past_budget_never_delay_v2_or_phase_d`
+  passes. v3 threads blocked past their budget run on the `intent-v3`
+  pool, a further v3 call is rejected with 429, and v2 and Phase D are
+  served in under 2 s.
+
+Still open: OP-1, the owner validation of the 204 seed labels and of
+`write_exceptions.json`.
 
 Folded into Phase 2 (tracked in the tasks below as they are wired):
 A-5 (explicit served kinds; wiring test), A-7 (attachment branch runs
