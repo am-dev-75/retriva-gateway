@@ -1305,7 +1305,9 @@ Its version is `prompt_version "3"`.
 - **Provider timeouts (revision 4, L-2).** The Bedrock client is built
   with an explicit `botocore.config.Config` (`connect_timeout` and
   `read_timeout` from the lane's timeout, `retries={"mode": "standard",
-  "max_attempts": 1}`), one client per lane, so the adapter's own loop
+  "total_max_attempts": 1}`, i.e. one botocore attempt per adapter
+  attempt; botocore's `max_attempts` counts retries only), one client per
+  lane, including the shared v2/Phase D lane, so the adapter's own loop
   owns retries and botocore's defaults (60 s, up to 5 attempts) never
   apply. "Same HTTP client" above means the same provider, model,
   region and credential chain.
@@ -1314,7 +1316,9 @@ Its version is `prompt_version "3"`.
   positive; otherwise startup fails (D-20).
 - **Flag-off precedence (revision 4, L-4).** With the flag off, a body
   with `schema_version "3"` gets `UNSUPPORTED_PROMPT_VERSION` with or
-  without the lane header, before any v2 token is taken.
+  without the lane header, before any provider call. Without the header
+  the default lane's token is spent first, because the body is read only
+  after the limits (unchanged ordering).
 - **Request size (revision 4, L-5).** The v3 lane has its own byte limit
   `INTENT_CLASSIFIER_PLANE_V3_MAX_REQUEST_BYTES` (default 65 536); the
   gateway also keeps the v3 body within that budget by trimming KB-card
