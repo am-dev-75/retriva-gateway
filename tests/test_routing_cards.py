@@ -311,6 +311,7 @@ def test_spec049_cards_both_flag_states(monkeypatch, flag):
             assert families[name] == Topic.CAMPAIGN.value
     else:
         assert not new & names
+        # Re-pinned by Spec 050 revision 4 (W-4; was addd28ba…).
         assert catalog_digest(derive_cards(build_default_tool_registry())) \
-            == ("addd28ba7822007a3f935d95a59e04aafe1edfe558a6113e9715d2cdc"
-                "90113d3")
+            == ("be29f67cbb9a074779262e7efcdbb019ca624536f78165b9fcfc98a2cb"
+                "ecdb6a")

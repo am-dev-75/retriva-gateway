@@ -53,18 +53,24 @@ STAGING_TOOLS = frozenset({
 })
 PAID_COMPUTE_TOOLS = frozenset({"generate_acp", "qualify_candidates"})
 #: Non-destructive tools that change state (Spec 050 §1.4 F-1).
+#: Revision 4 (W-4): approve_campaign_audience,
+#: import_campaign_company_history, update_company_campaign_outcome and
+#: mark_company_addressed became destructive (consequential intents, T1a
+#: only), so they left this set and NON_DESTRUCTIVE.
 NON_DESTRUCTIVE_STATE_CHANGE = frozenset({
     "create_campaign", "create_grace_policy_draft", "submit_grace_policy",
     "review_grace_policy", "review_campaign_exclusion",
     "propose_campaign_exclusion", "propose_acp_cohort",
     "submit_acp_cohort_for_review", "submit_acp_for_review",
-    "update_acp_cohort_member", "approve_campaign_audience",
-    "import_campaign_company_history", "update_company_campaign_outcome",
-    "mark_company_addressed",
+    "update_acp_cohort_member",
+})
+W4_DESTRUCTIVE = frozenset({
+    "approve_campaign_audience", "import_campaign_company_history",
+    "update_company_campaign_outcome", "mark_company_addressed",
 })
 
 assert len(READ_TOOLS_FLAG_OFF) == 32
-assert len(NON_DESTRUCTIVE_STATE_CHANGE) == 14
+assert len(NON_DESTRUCTIVE_STATE_CHANGE) == 10
 
 
 @pytest.fixture(params=[False, True], ids=["049-off", "049-on"])
@@ -158,6 +164,8 @@ def test_non_destructive_is_todays_read_only_filter(presence_flag):
     assert names == {n for n in reg.names()
                      if reg.get(n).destructive is False}
     assert NON_DESTRUCTIVE_STATE_CHANGE <= names
+    assert not W4_DESTRUCTIVE & names                       # W-4
+    assert W4_DESTRUCTIVE <= admitted_names(reg, Admission.FULL)
     assert admitted_names(reg, Admission.FULL) == set(reg.names())
     assert admitted_names(reg, Admission.NONE) == set()
 

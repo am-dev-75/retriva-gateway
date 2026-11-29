@@ -34,10 +34,13 @@ from retriva_gateway.core.routing.taxonomy import Topic
 
 HEAD_PROMPT_SHA256 = (
     "913bdd9a89d7494e429c8df8e3b366a2e54eff7d1a089c26d01593487f27f289")
+# Re-pinned by Spec 050 revision 4 (W-4): four consequential write tools
+# became destructive=True, which is part of the tool fingerprint and of the
+# v2 capability-card payload.  Before: tools f2b8d77d…, catalog addd28ba….
 HEAD_TOOLS_SHA256 = (
-    "f2b8d77df79232c06eab944ce91e0d8784f6f8e977d1c3e9b07a28aef148ada5")
+    "67219caeb1440683d83b7839819c594956c0433d38c029364b156b77cded9f46")
 HEAD_CATALOG_DIGEST = (
-    "addd28ba7822007a3f935d95a59e04aafe1edfe558a6113e9715d2cdc90113d3")
+    "be29f67cbb9a074779262e7efcdbb019ca624536f78165b9fcfc98a2cbecdb6a")
 NEW_TOOLS = {"check_addressed_history_presence",
              "search_organization_directory"}
 SPEC045_STRINGS = ("NOT proven absence", "NOT a canonical eligibility",

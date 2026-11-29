@@ -845,6 +845,10 @@ def build_crm_tools() -> List[ToolDefinition]:
         ToolDefinition(
             name="approve_campaign_audience",
             effect="STATE_CHANGE",
+            # Spec 050 revision 4 (W-4): serves a consequential intent the
+            # engine reaches only through T1a, so it stays at FULL and
+            # leaves NON_DESTRUCTIVE.
+            destructive=True,
             description=(
                 "Approve a REVIEWED selection run (NEEDS_REVIEW -> "
                 "APPROVED). Approval is refused by the server while "
@@ -896,6 +900,10 @@ def build_crm_tools() -> List[ToolDefinition]:
         ToolDefinition(
             name="import_campaign_company_history",
             effect="STATE_CHANGE",
+            # Spec 050 revision 4 (W-4): serves a consequential intent the
+            # engine reaches only through T1a, so it stays at FULL and
+            # leaves NON_DESTRUCTIVE.
+            destructive=True,
             description=(
                 "Analyze an attached campaign-history file (CSV/XLSX, "
                 "profile CAMPAIGN_COMPANY_HISTORY_V1) and stage it for "
@@ -1039,6 +1047,10 @@ def build_crm_tools() -> List[ToolDefinition]:
         ToolDefinition(
             name="mark_company_addressed",
             effect="STATE_CHANGE",
+            # Spec 050 revision 4 (W-4): serves a consequential intent the
+            # engine reaches only through T1a, so it stays at FULL and
+            # leaves NON_DESTRUCTIVE.
+            destructive=True,
             description=(
                 "Record an explicit company-level ADDRESS_CONFIRMED "
                 "event for one campaign. Requires campaign, canonical "
@@ -1093,6 +1105,10 @@ def build_crm_tools() -> List[ToolDefinition]:
         ToolDefinition(
             name="update_company_campaign_outcome",
             effect="STATE_CHANGE",
+            # Spec 050 revision 4 (W-4): serves a consequential intent the
+            # engine reaches only through T1a, so it stays at FULL and
+            # leaves NON_DESTRUCTIVE.
+            destructive=True,
             description=(
                 "Record a company-level response or campaign outcome "
                 "for one organization as a NEW append-only event and "
