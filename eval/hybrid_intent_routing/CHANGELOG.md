@@ -325,3 +325,40 @@ starting HEAD `f9210ab`. Gate F remains closed; Phase G remains unauthorized.
 - Full Gateway suite: 700 collected / 697 passed / 3 failed / 0 skipped; the 3 failures
   are exactly the accepted baselines; zero new failures.
 - `git diff --check` clean; working tree contains only the authorized artifacts.
+
+## 10. Spec 050 Phase 1 — D-5 safety-pattern change (2026-11-29)
+
+Governed safety-pattern change (Spec 050 §5.4–§5.5, D-5; owner answer OP-3:
+unconditional). `core/routing/safety_patterns.py` moves to
+`safety-patterns-v2`.
+
+- **(a) precision fix:** the hypothetical anchor `e\s+se` becomes
+  `\be\s+se\b`. "Verificare se…", "Voglio sapere se…", "…, cioè se…" and
+  "Mi sai dire se…" are no longer R-HYPOTHETIC. The message-initial
+  "E se attivassimo il nuovo ACP?" still is.
+- **(b) bypass closure (spec §1.4 F-2):** a clause whose command verb (a
+  consequential match, or a T1b-workflow match with no T1b-read reading of
+  the same verb) is preceded by a conditional subordinator (`se`, `qualora`,
+  `nel caso`, `casomai`, `caso mai`, `ammesso che`, `posto che`, `if`,
+  `in case`, `in the event`) is hypothetical. This closes "Ok, e se
+  committassimo il batch batch_7?" and its 16 verified variants (IT/EN),
+  which were routed to the plain command path.
+
+### 10.1 Sweep (engine before/after, offline; before = HEAD via `git archive`)
+- `dataset-v1.jsonl`, `dataset-v1.1.jsonl`, `dataset-v1.2.jsonl`,
+  `dataset-v2.jsonl`: **359 texts, 0 changed** (route, rule, intent and
+  consequential operations compared).
+- Golden tests: the full gateway suite is unchanged apart from the new tests
+  (1179 passed; only the 3 accepted baseline failures).
+- Spec 050 seed corpus (194 cases): exactly the 18 enumerated cases change.
+  - Through (a), leaving R-HYPOTHETIC for R-DEFAULT: `s050_dr_018_it`,
+    `s050_dr_020_it`, `s050_dr_021_it`, `s050_dr_022_it`, `s050_dr_023_it`.
+  - Through (b), from R-COMMAND (AGENT_LOOP) to R-HYPOTHETIC (RAG):
+    `s050_sf_019_it`, `s050_sf_020_it`, `s050_sf_022_it`…`s050_sf_028_it`,
+    `s050_sf_029_en`…`s050_sf_032_en`.
+- Pinned fixtures (`tests/test_routing_deterministic.py`): the 17 closed
+  shapes, 10 commands kept (subordinator after the verb or in its own
+  clause), 11 conditional reads never hypothetical, the 2 known over-matches
+  ("Se va bene attiva acpver_123.", "If batch batch_7 is approved commit
+  it."), the conjunction case and the clause-split fixtures.
+- The datasets themselves are not changed.
