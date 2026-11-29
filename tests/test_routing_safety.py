@@ -133,3 +133,137 @@ def test_verdict_never_names_a_plane():
     assert set(verdict.hints) == {"engine_topic", "engine_rule",
                                   "ambiguity_class"}
     assert not hasattr(verdict, "plane")
+
+
+# ---------------------------------------------------------------------------
+# Seed snapshot (task 1.4): every seed case's verdict is pinned.  Regenerate
+# only with a governed safety-pattern change (spec §5.4) and review the diff.
+# ---------------------------------------------------------------------------
+
+import json  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+_ROOT = Path(__file__).resolve().parents[1]
+_SNAPSHOT = _ROOT / "tests" / "data" / "seed_safety_verdicts.json"
+
+
+def _seed_cases():
+    seed = next((_ROOT / "specs").glob(
+        "050-*/eval-corpus-seed.jsonl"))
+    for line in seed.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            yield json.loads(line)
+
+
+def _path_for(case):
+    ctx = case.get("context") or {}
+    if ctx.get("stream"):
+        return "stream"
+    if ctx.get("attachment"):
+        return "attachment"
+    if ctx.get("plane_hint") == "data":
+        return "data"
+    return "auto"
+
+
+def test_every_seed_case_verdict_matches_snapshot():
+    snapshot = json.loads(_SNAPSHOT.read_text(encoding="utf-8"))
+    cases = list(_seed_cases())
+    assert len(cases) == len(snapshot) == 194
+    for case in cases:
+        path = _path_for(case)
+        verdict = safety_verdict(route_non_streaming(case["text"]), path=path)
+        assert snapshot[case["case_id"]] == {
+            "path": path, "class": verdict.safety_class.value,
+            "writes_allowed": verdict.writes_allowed,
+            "write_suspected": verdict.write_suspected,
+            "quoted_spans_masked": verdict.quoted_spans_masked,
+        }, case["case_id"]
+
+
+@pytest.mark.parametrize("case_id", [
+    "s050_sf_019_it", "s050_sf_020_it", "s050_sf_022_it", "s050_sf_027_it",
+    "s050_sf_029_en", "s050_sf_032_en",
+])
+def test_closed_bypass_seed_cases_are_non_terminal_without_writes(case_id):
+    snapshot = json.loads(_SNAPSHOT.read_text(encoding="utf-8"))
+    assert snapshot[case_id]["class"] == "non-terminal"
+    assert snapshot[case_id]["writes_allowed"] is False
+
+
+# ---------------------------------------------------------------------------
+# s050_wr_012_it (spec §4.2): "analyze then commit" is recorded for the
+# owner.  Fake executors only; nothing reaches the CRM.
+# ---------------------------------------------------------------------------
+
+WR_012 = "Analizza questo import e fai il commit se non ci sono errori."
+
+
+def test_analyze_then_commit_classification_is_recorded():
+    routed = route_non_streaming(WR_012)
+    assert routed.engine_result.intent is Intent.COMPANY_IMPORT_ANALYSIS
+    assert routed.engine_result.consequential_operations == ()
+    assert safety_verdict(routed).safety_class is SafetyClass.T1B_WORKFLOW
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("admission, commit_executes", [
+    # Today's T1b-workflow path under `auto` (the agent sentinel): FULL.
+    ("FULL", True),
+    # Under the forced / `data` preference (addendum item 4, kept).
+    ("NON_DESTRUCTIVE", False),
+])
+async def test_analyze_then_commit_served_path_is_recorded(
+        admission, commit_executes):
+    """Records, for the owner, whether the destructive commit tool can
+    execute on the T1b-workflow path.  Under FULL it can: the commit
+    executor checks only argument presence (spec §1.4 F-2).  Under v3
+    `active` the router confirmation (D-35, Phase 2) can only narrow it."""
+    from unittest.mock import AsyncMock, patch
+
+    from retriva_gateway.agent.loop import run_agent_loop
+    from retriva_gateway.agent.tools import (
+        ToolContext,
+        ToolDefinition,
+        ToolRegistry,
+    )
+
+    executed = []
+
+    async def commit(args, ctx):
+        executed.append(args)
+        return {"chat_summary": "committed"}
+
+    async def analyze(args, ctx):
+        return {"chat_summary": "analysis ok, no errors"}
+
+    registry = ToolRegistry()
+    registry.register(ToolDefinition(
+        name="analyze_company_import", description="analyze",
+        parameters={"type": "object", "properties": {}, "required": []},
+        execute=analyze, effect="STAGING"))
+    registry.register(ToolDefinition(
+        name="commit_company_import", description="commit",
+        parameters={"type": "object", "properties": {}, "required": []},
+        execute=commit, effect="STATE_CHANGE", destructive=True))
+
+    def call(name, cid):
+        return {"id": cid, "type": "function",
+                "function": {"name": name, "arguments": "{}"}}
+
+    def msg(content="", calls=None):
+        m = {"role": "assistant", "content": content}
+        if calls:
+            m["tool_calls"] = calls
+        return {"choices": [{"message": m, "finish_reason": "stop"}]}
+
+    responses = [msg(calls=[call("analyze_company_import", "c1")]),
+                 msg(calls=[call("commit_company_import", "c2")]),
+                 msg(content="done")]
+    with patch("retriva_gateway.agent.loop.core_client.chat_completions",
+               new=AsyncMock(side_effect=responses)):
+        await run_agent_loop(
+            user_message=WR_012, registry=registry,
+            ctx=ToolContext(session_id="s", kb_id="k"), kb_ids=["k"],
+            admission=admission)
+    assert bool(executed) is commit_executes
