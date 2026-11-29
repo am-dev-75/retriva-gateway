@@ -3,6 +3,7 @@ and the plane-tool exclusion from v2 cards."""
 
 from __future__ import annotations
 
+import json
 import pytest
 
 from retriva_gateway.agent.tools import (
@@ -162,3 +163,35 @@ def test_kb_card_cache_ttl_and_failure():
         raise RuntimeError("registry down")
     failed = KbCardCache(broken).get(["a"])
     assert failed.unavailable is True and failed.kb_cards == ()
+
+
+# ---------------------------------------------------------------------------
+# Spec 050 revision 4 (L-8, L-5)
+# ---------------------------------------------------------------------------
+
+def test_kb_card_never_falls_back_to_the_kb_id():
+    """L-8: an empty or whitespace-only name becomes a neutral positional
+    name, never the real KB id (and never an empty string Core rejects)."""
+    from retriva_gateway.core.routing.kb_card import build_kb_card
+    card = build_kb_card(["kb-uuid-123", "kb-uuid-456"], {
+        "kb-uuid-123": {"name": "", "description": "Policies"},
+        "kb-uuid-456": {"name": "   ", "description": None},
+    })
+    assert [c["name"] for c in card.kb_cards] == [
+        "Knowledge base 1", "Knowledge base 2"]
+    assert "kb-uuid" not in json.dumps(card.kb_cards)
+
+
+def test_fit_kb_cards_trims_descriptions_then_drops_cards():
+    """L-5: the v3 body stays within Core's v3 byte limit."""
+    from retriva_gateway.core.routing.kb_card import (
+        V3_MAX_REQUEST_BYTES, fit_kb_cards)
+    cards = tuple({"kb_ref": f"kb{i}", "name": "è" * 128,
+                   "description": "à" * 300} for i in range(1, 21))
+    assert fit_kb_cards(cards, fixed_bytes=1000) == cards
+    trimmed = fit_kb_cards(cards, fixed_bytes=V3_MAX_REQUEST_BYTES - 40000)
+    assert trimmed is not None
+    assert all(len(c["description"]) < 300 for c in trimmed)
+    assert [c["kb_ref"] for c in trimmed] == [c["kb_ref"] for c in cards]
+    assert fit_kb_cards(cards, fixed_bytes=V3_MAX_REQUEST_BYTES - 100) \
+        is None

@@ -49,8 +49,12 @@ def build_kb_card(kb_ids: Sequence[str],
         meta = metadata.get(kb_id)
         if not meta:
             continue
-        name = _bounded(meta.get("name") or kb_id, MAX_NAME)
-        cards.append({"kb_ref": f"kb{len(cards) + 1}", "name": name,
+        position = len(cards) + 1
+        # Revision 4 (L-8): never fall back to the real KB id; a KB without
+        # a usable name gets a neutral positional name.
+        name = _bounded(meta.get("name"), MAX_NAME) or \
+            f"Knowledge base {position}"
+        cards.append({"kb_ref": f"kb{position}", "name": name,
                       "description": _bounded(meta.get("description"),
                                               MAX_DESCRIPTION)})
     digest = hashlib.sha256(json.dumps(cards, sort_keys=True,
@@ -87,3 +91,32 @@ class KbCardCache:
                           digest=hashlib.sha256(b"[]").hexdigest())
         self._entries[key] = (now, card)
         return card
+
+
+#: Core's v3 lane byte limit (``INTENT_CLASSIFIER_PLANE_V3_MAX_REQUEST_BYTES``).
+V3_MAX_REQUEST_BYTES = 65536
+_DESCRIPTION_STEPS = (300, 150, 60, 0)
+
+
+def _json_bytes(value) -> int:
+    return len(json.dumps(value, ensure_ascii=True).encode("utf-8"))
+
+
+def fit_kb_cards(kb_cards: Sequence[dict], *, fixed_bytes: int,
+                 limit: int = V3_MAX_REQUEST_BYTES) -> Optional[Tuple[dict, ...]]:
+    """Keep the v3 request body within Core's v3 byte limit (revision 4,
+    L-5).
+
+    ``fixed_bytes`` is the size of the request without its ``kb_cards``.
+    KB-card descriptions are trimmed first (300, 150, 60, then 0
+    characters); if the cards still do not fit they are dropped and the
+    caller sends ``kb_cards: null`` (the generic KB description).
+    """
+    for step in _DESCRIPTION_STEPS:
+        trimmed = tuple(
+            {**card, "description": _bounded(card.get("description"), step)
+             if step else ""}
+            for card in kb_cards)
+        if fixed_bytes + _json_bytes(list(trimmed)) <= limit:
+            return trimmed
+    return None
