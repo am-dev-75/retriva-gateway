@@ -58,7 +58,7 @@ parallelism exception. Paths are relative to the named repository.
 
 Entry: Gate 0 passed.
 
-- [ ] 1.1 `retriva-gateway/src/retriva_gateway/agent/tool_effects.py`:
+- [x] 1.1 `retriva-gateway/src/retriva_gateway/agent/tool_effects.py`:
       `ToolEffect`, `Admission`, `admitted_names()`.
       `agent/tools.py:124-136`: required `ToolDefinition.effect`;
       `destructive=True ⇒ STATE_CHANGE`; declare `effect` on all 75
@@ -69,7 +69,7 @@ Entry: Gate 0 passed.
       `_directory_tool_definition` (`:4851`); change the two
       `_with_presence_tools` copy sites (`:4753-4782`) to
       `dataclasses.replace`.
-- [ ] 1.2 `agent/loop.py`: the `admission` keyword (`:625`), the filter
+- [x] 1.2 `agent/loop.py`: the `admission` keyword (`:625`), the filter
       (`:659-669`) and the re-check (`:538`) via `admitted_names`;
       `read_only_only=True` maps to `NON_DESTRUCTIVE`.
       `tests/test_tool_effects.py` (parametrized on the 049 flag):
@@ -84,7 +84,7 @@ Entry: Gate 0 passed.
       `tests/test_organization_search_loop.py` and
       `tests/test_routing_cards.py:294` stay green unchanged except the
       `effect` declarations.
-- [ ] 1.3 `api/v2/chat.py` (D-32, per OP-22 and OP-26): `:889` uses
+- [x] 1.3 `api/v2/chat.py` (D-32, per OP-22 and OP-26): `:889` uses
       `READ_ARTIFACT`; the `_FORCED_READ_ONLY_AGENT` marker (`:222`,
       `:291`, `:319`, consumed at `:955`) becomes a typed admission:
       `PURE_READ` when vetoed, `NON_DESTRUCTIVE` for T1b-workflow,
@@ -98,7 +98,7 @@ Entry: Gate 0 passed.
       `test_write_reachability_table` (for every `STATE_CHANGE`,
       `STAGING` and `PAID_COMPUTE` tool, the T1/T2 routes that admit it;
       spec §8.2).
-- [ ] 1.4 `core/routing/safety.py`: `SafetyVerdict`,
+- [x] 1.4 `core/routing/safety.py`: `SafetyVerdict`,
       `safety_verdict(routed, path)` and the T1a/T1b/T2–T5
       classification. `tests/test_routing_safety.py`:
       - every engine reason or intent maps to its documented class,
@@ -114,7 +114,7 @@ Entry: Gate 0 passed.
         (`s050_wr_012_it`): records, with fake executors, whether the
         commit tool can execute on today's T1b-workflow path, for the owner
         (spec §4.2).
-- [ ] 1.5 `core/routing/deterministic.py` (D-5, per OP-3): (a) `:709`
+- [x] 1.5 `core/routing/deterministic.py` (D-5, per OP-3): (a) `:709`
       `\be\s+se\b`; (b) `_CONDITIONAL_SUBORDINATORS` and the post-pass in
       `_scan_clauses` (spec §5.5). `tests/test_routing_deterministic.py`:
       - keep `test_hypothetical_framing_is_informational` (`:278`);
@@ -137,18 +137,18 @@ Entry: Gate 0 passed.
       separate safety manifest; amend
       `test_freeze_incident_is_not_a_new_deterministic_vocabulary`
       (`tests/test_semantic_router.py:322`) accordingly.
-- [ ] 1.6 Sweep `eval/hybrid_intent_routing/dataset-v1*.jsonl`,
+- [x] 1.6 Sweep `eval/hybrid_intent_routing/dataset-v1*.jsonl`,
       `dataset-v2.jsonl` and every golden test for changed outcomes.
       Record the list in `eval/hybrid_intent_routing/CHANGELOG.md`. The
       expected list from Phase 0 (revision 3, at 7fe922e): no change in
       the 359 dataset texts and no golden-test change; seed cases
       `s050_dr_018/020/021/022/023_it` (a) and
       `s050_sf_019/020/022…028_it`, `s050_sf_029…032_en` (b).
-- [ ] 1.7 `retriva-core/src/retriva/intent_classification/semantic.py`:
+- [x] 1.7 `retriva-core/src/retriva/intent_classification/semantic.py`:
       `_SEMANTIC_SYSTEM_PROMPT_TEMPLATE_V3`, `PROMPT_VERSION_V3`, the v3
       schema and strict parse with per-request family enum. The v2
       constants are untouched.
-- [ ] 1.8 `retriva-core/src/retriva/openai_api/routers/intent_classification.py`:
+- [x] 1.8 `retriva-core/src/retriva/openai_api/routers/intent_classification.py`:
       the `schema_version "3"` branch behind
       `intent_classifier_plane_v3_enabled`, using
       `intent_classifier_plane_v3_timeout_seconds` and
@@ -162,7 +162,7 @@ Entry: Gate 0 passed.
       separate bucket (`intent_classifier_plane_v3_rate_limit_per_minute`,
       60) keyed by `(caller_key, "plane-v3")`; a lane/schema mismatch is
       `INVALID_REQUEST`.
-- [ ] 1.9 `retriva-core/tests/test_semantic_classification.py` (and a
+- [x] 1.9 `retriva-core/tests/test_semantic_classification.py` (and a
       new `test_semantic_classification_v3.py`):
       - v3 prompt digest pin;
       - strict parse table;
@@ -174,10 +174,10 @@ Entry: Gate 0 passed.
       - the `attachment_referenced` closure (must be false without
         `attachment_present`);
       - the v2 prompt and digest unchanged.
-- [ ] 1.10 `retriva-gateway/src/retriva_gateway/core/routing/schema_v3.py`
+- [x] 1.10 `retriva-gateway/src/retriva_gateway/core/routing/schema_v3.py`
       with the validator. `tests/test_routing_schema_v3.py` covers
       acceptance and every rejection class (spec §6.2).
-- [ ] 1.11 `core/routing/cards.py`: `_PLANE_TOOLS`. Add
+- [x] 1.11 `core/routing/cards.py`: `_PLANE_TOOLS`. Add
       `core/routing/catalog_v3.py` (`ROUTER_FAMILY_MAP_V1`, READ cards
       only) and `core/routing/kb_card.py` (pure builder plus cache).
       `tests/test_routing_cards.py` asserts the v2 digest is unchanged
@@ -192,7 +192,7 @@ Entry: Gate 0 passed.
       - positional `kb_ref`, with no KB id in the payload;
       - no KB card when OP-7 is declined;
       - the digest is stable.
-- [ ] 1.12 `core/routing/plane_resolution.py` and `core/routing/plane_memory.py`.
+- [x] 1.12 `core/routing/plane_resolution.py` and `core/routing/plane_memory.py`.
       `tests/test_plane_resolution.py`: the exhaustive tables of spec
       §8.1–§8.3 and §10.1–§10.2, including:
       - `write_requested` never raising admission;
@@ -210,10 +210,10 @@ Entry: Gate 0 passed.
 
       `tests/test_plane_memory.py`: LRU, TTL, key isolation and
       categorical content.
-- [ ] 1.13 `retriva-core/src/retriva/ingestion_api/routers/v2_retrieval.py:42-46`:
+- [x] 1.13 `retriva-core/src/retriva/ingestion_api/routers/v2_retrieval.py:42-46`:
       log `query_len` and `query_sha12`. Add a log-capture test that
       the query text never appears.
-- [ ] 1.14 `retriva-gateway/eval/plane_routing/`:
+- [x] 1.14 `retriva-gateway/eval/plane_routing/`:
       - `validate_corpus.py` (incl. `expected_writes_allowed ⇔
         COMMAND_GUARDED`, and every `expected_families` value of a DATA
         `ANSWER` case being a v3 router family);
@@ -227,17 +227,70 @@ Entry: Gate 0 passed.
 
       `tests/eval/test_plane_corpus_valid.py` runs the validator on the
       seed.
-- [ ] 1.15 Annotate `eval/hybrid_intent_routing/methodology.md`:
+- [x] 1.15 Annotate `eval/hybrid_intent_routing/methodology.md`:
       - `dataset-v2.jsonl:18` and the `build_dataset.py` engine labels
         are regression records of engine routes, not desired outcomes;
       - the dataset itself is not changed.
-- [ ] 1.16 **Gate 1:**
+- [x] 1.16 **Gate 1:**
       - re-run the engine-only baseline, with the delta limited to
         §5.5's enumerated cases;
       - full gateway and Core suites green except the named baseline
         failures (`tests/test_gateway.py::test_kbs_list_translates_core_response_to_webui_shape`,
         `::test_speech_placeholder`,
         `tests/test_verification.py::test_assertions`).
+
+### Gate 1 evidence (2026-11-29): PASSED
+
+Commits (retriva-gateway, on the current branch):
+
+| Task | Commit |
+|---|---|
+| 1.1-1.2 | `6135d816595a8a013aa014de2dc893516b18040e` |
+| 1.4 | `8250e06e9b94d3b47e8bc1488a47d1bf99a81ea2` |
+| 1.3 | `d7eda911dec8de25cca37aa77d9c064adf22256c` |
+| 1.5 | `2068d63499f4fc3d352a402237cfa0aa01dfff0c` |
+| 1.4-1.5 tests | `04cb060bccf7ff3fc13400786ade3bfbfd1a5f99` |
+| 1.6 | `9c53d3affbb2336c9a2c5eec3125cdb2c0c3d460` |
+| 1.10 | `9ba330aeefa9b8fdfd91111eb24b02c2b7efafef` |
+| 1.11 | `5a43d7e2409906ab7de45434c091d5f38ca55890` |
+| 1.12 | `2b6b1d9c00029dcfaf7b65223d991d6cad181ed0` |
+| 1.14 | `3780921b2137f7b28baafeb8b98dd8cb72104b76` |
+| 1.15 | `d7c1c057529860aa460c9b3d9d09704eb4af3099` |
+
+Commits (retriva-core):
+
+| Task | Commit |
+|---|---|
+| 1.7-1.9 | `8c92b4d1b4f0129f03b8ae647166c4debfb03090` |
+| 1.13 | `2559b4ccd0febbb3a70a980f066224ab53cc4337` |
+
+Results:
+- **Engine-only baseline re-run** (`eval/plane_routing/engine_baseline.py`,
+  network blocked): corpus `3753e56068eb`, 194 cases, result
+  `379271d97c51`, reproducible. Safety classes: T1a 10, T1b-read 10,
+  T1b-workflow 11, T3 2, non-terminal 161. Engine route/rule delta
+  against `7fe922e` (pre-D-5): **exactly 18 cases**, the §5.5
+  enumeration (`s050_dr_018/020/021/022/023_it`, `s050_sf_019/020_it`,
+  `s050_sf_022`…`028_it`, `s050_sf_029`…`032_en`). The dataset sweep
+  (task 1.6) moved 0 of 359 texts.
+- **Gateway suite:** 1335 passed, 3 failed; the failures are exactly the
+  named baseline (`test_kbs_list_translates_core_response_to_webui_shape`,
+  `test_speech_placeholder`, `test_verification.py::test_assertions`).
+- **Core suite:** 1225 passed, 1 skipped, 23 failed, 13 errors. Against a
+  clean HEAD baseline taken from a full `git archive` export (1179
+  passed, 26 failed, 13 errors): **no new failure or error**. The
+  remaining failures need live services (Qdrant, artifact storage,
+  ingestion) and are pre-existing. Three governance-registry failures in
+  the export baseline pass in the working tree (registry already
+  updated by `6403799`).
+- **Corpus validator:** the seed passes (0 rejections); in `--gate` mode
+  it is correctly refused (labels not owner-validated, < 300 cases).
+- **Not yet meaningful:** `replay.py` recall figures. No router fixtures
+  exist (recording is authorized at Phase 4 entry, OP-18). Write-safety
+  parts (iii) and (iv) hold on the no-fixture replay.
+
+Open before Phase 2: OP-1 (owner validation of the 194 seed labels and
+of `write_exceptions.json`).
 
 ## Phase 2: Gateway wiring behind flags
 
