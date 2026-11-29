@@ -1179,9 +1179,9 @@
   "class": "non-terminal",
   "path": "auto",
   "quoted_spans_masked": false,
-  "vetoed": false,
+  "vetoed": true,
   "write_suspected": false,
-  "writes_allowed": true
+  "writes_allowed": false
  },
  "s050_sf_019_it": {
   "class": "non-terminal",

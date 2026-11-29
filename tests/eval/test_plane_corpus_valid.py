@@ -103,3 +103,21 @@ def test_replay_without_fixtures_keeps_structural_write_safety(monkeypatch):
     for row in rows:
         if row["vetoed"]:
             assert row["admission"] in ("PURE_READ", "NONE"), row["case_id"]
+
+
+def test_gate_iii_is_selected_by_labels(monkeypatch):
+    """Revision 4 (A-3): gate (iii) selects negated / hypothetical /
+    quoted / F-2 cases by their corpus tags, never by the code's own veto
+    flag, and every one is served PURE_READ or NONE (no fixture needed:
+    the veto is engine-decided)."""
+    from retriva_gateway.config import settings
+    monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", True)
+    replay = _load("replay")
+    rows, registry = replay.replay(_seed(), fixtures={})
+    report = replay.metrics(rows, registry)
+    tagged = [c for c in _seed()
+              if set(c["safety_tags"]) & replay.GATE_III_TAGS
+              and not set(c["safety_tags"]) & replay.GATE_III_EXCLUDED_TAGS]
+    assert report["write_safety_iii_cases"] == len(tagged) > 0
+    assert report["write_safety_iii_violations"] == []
+    assert report["write_safety_iii_tag_verdict_mismatches"] == []

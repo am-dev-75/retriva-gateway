@@ -159,8 +159,12 @@ def safety_verdict(routed, path: str = "auto") -> SafetyVerdict:
             return SafetyVerdict(SafetyClass.NON_TERMINAL, True,
                                  quoted_spans_masked=quoted, hints=hints)
 
-    # Non-terminal: constraints and hints only (§5.3).
-    vetoed = bool(reasons & VETO_REASONS)
+    # Non-terminal: constraints and hints only (§5.3).  Revision 4 (A-3):
+    # a negated or hypothetical clause anywhere in the message vetoes
+    # writes, whichever rule won; it can only narrow READ_ARTIFACT to
+    # PURE_READ.
+    vetoed = bool(reasons & VETO_REASONS) or bool(
+        getattr(engine, "clause_vetoes", ()) or ())
     write_suspected = bool(reasons & CANDIDATE_REASONS) and (
         ReasonCode.EXPLICIT_ACTION_VERB not in reasons)
     multi = ReasonCode.MULTI_INTENT in reasons

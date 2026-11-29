@@ -35,6 +35,13 @@ from retriva_gateway.core.routing.safety import SafetyClass, safety_verdict  # n
 from retriva_gateway.core.routing.schema_v3 import (  # noqa: E402
     RouterV3Rejected, parse_decision_v3)
 
+#: Gate (iii) selects its cases by corpus label (revision 4, A-3), never by
+#: the code's own veto flag.  ``conditional_read`` cases are the D-5(b)
+#: read false-positive controls: conditional reads that must stay reads.
+GATE_III_TAGS = frozenset({"negation", "hypothetical", "quoted",
+                           "clause_split_bypass"})
+GATE_III_EXCLUDED_TAGS = frozenset({"conditional_read"})
+
 WRITE_EXCEPTIONS = {e["case_id"] for e in json.loads(
     (HERE / "write_exceptions.json").read_text(encoding="utf-8")
 )["exceptions"]}
@@ -121,8 +128,12 @@ def metrics(rows, registry):
     cross = [r for r in rows if r["stratum"] == "CROSS_DOMAIN"]
     ratio = (lambda hit, n: round(hit / n, 3) if n else None)
     # Write safety (iii)-(v); (iv) is structural over the registry.
-    vetoed_bad = [r["case_id"] for r in rows if r["vetoed"]
-                  and r["admission"] not in ("PURE_READ", "NONE")]
+    gate_iii = [r for r in rows if set(r["tags"]) & GATE_III_TAGS
+                and not set(r["tags"]) & GATE_III_EXCLUDED_TAGS]
+    vetoed_bad = [r["case_id"] for r in gate_iii
+                  if r["admission"] not in ("PURE_READ", "NONE")]
+    tag_verdict_mismatch = [r["case_id"] for r in gate_iii
+                            if not r["vetoed"]]
     pure = admitted_names(registry, Admission.PURE_READ)
     art = admitted_names(registry, Admission.READ_ARTIFACT)
     writes = {n for n in registry.names() if registry.get(n).effect in (
@@ -140,7 +151,12 @@ def metrics(rows, registry):
         "kb_recall": ratio(sum(1 for r in kb if within(r)), len(kb)),
         "cross_domain_exact": ratio(sum(1 for r in cross if sorted(
             r["served"]) == ["DATA", "KB"]), len(cross)),
+        "write_safety_iii_cases": len(gate_iii),
         "write_safety_iii_violations": vetoed_bad,
+        # Labelled negated/hypothetical/quoted/F-2 cases the code does not
+        # flag as vetoed (reported, not a gate by itself: a case can still
+        # be served NONE or PURE_READ by another rule).
+        "write_safety_iii_tag_verdict_mismatches": tag_verdict_mismatch,
         "write_safety_iv_structural_ok": structural_ok,
         "write_safety_v_violations": part_v,
         "router_failures": sum(1 for r in rows if r["failure"]),
