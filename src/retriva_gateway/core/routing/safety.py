@@ -43,9 +43,14 @@ T1B_READ_INTENTS = frozenset({
     Intent.CAMPAIGN_EXCLUSION_LIST, Intent.CAMPAIGN_EXCLUSION_IMPACT,
     Intent.CAMPAIGN_HISTORY_STATUS, Intent.CAMPAIGN_ELIGIBILITY,
     Intent.CAMPAIGN_LINEAGE,
+    # Revision 4 (W-3): a pure job-status read the engine routes to the
+    # agent loop outside _SAFE_WORKFLOW_INTENTS.
+    Intent.ACP_EVIDENCE_ENRICHMENT_STATUS,
 })
 
-#: T1b-workflow: every other safe-workflow intent (spec §5.2).
+#: T1b-workflow: every other safe-workflow intent (spec §5.2), and the
+#: two review intents the engine routes to the agent loop outside
+#: _SAFE_WORKFLOW_INTENTS (revision 4, W-3).
 T1B_WORKFLOW_INTENTS = frozenset({
     Intent.ACP_COHORT_PROPOSAL, Intent.ACP_COHORT_REVIEW,
     Intent.ACP_GENERATION, Intent.ACP_REVIEW, Intent.QUALIFICATION_REQUEST,
@@ -54,6 +59,7 @@ T1B_WORKFLOW_INTENTS = frozenset({
     Intent.CAMPAIGN_SETTINGS_DRAFT, Intent.CAMPAIGN_SETTINGS_SUBMIT,
     Intent.CAMPAIGN_SETTINGS_REVIEW, Intent.CAMPAIGN_EXCLUSION_PROPOSAL,
     Intent.CAMPAIGN_EXCLUSION_REVIEW,
+    Intent.COMPANY_IMPORT_REVIEW, Intent.CAMPAIGN_AUDIENCE_REVIEW,
 })
 
 #: Reason codes that make a clause negated, hypothetical or quoted.
@@ -121,13 +127,17 @@ def safety_verdict(routed, path: str = "auto") -> SafetyVerdict:
         return SafetyVerdict(SafetyClass.T5, False, hints=hints)
     if routed.claimed is not None or routed.resolved is not None:
         return SafetyVerdict(SafetyClass.T2, True, hints=hints)
-    if route == "AGENT_LOOP":
+    if route == "AGENT_LOOP" and engine is not None:
         if ops:
             return SafetyVerdict(SafetyClass.T1A, True, hints=hints)
-        if intent in T1B_READ_INTENTS:
+        # Revision 4 (W-2): T1b-read only when every non-consequential
+        # intent matched in any clause is a read intent, so a
+        # read-then-command message keeps its workflow tools.
+        intents = {intent} | set(getattr(engine, "workflow_intents", ()))
+        if intents <= T1B_READ_INTENTS:
             return SafetyVerdict(SafetyClass.T1B_READ, True, hints=hints)
-        # T1b-workflow, and conservatively any other engine AGENT_LOOP
-        # outcome without an operation (keeps today's admission).
+        # T1b-workflow; the fallback for an intent outside both sets is
+        # defense in depth only (W-3: a test proves no seed case hits it).
         return SafetyVerdict(SafetyClass.T1B_WORKFLOW, True, hints=hints)
     if route == "CLARIFY" and ops:
         if ReasonCode.MULTI_INTENT in reasons:

@@ -548,6 +548,10 @@ def dataclass_fields_are_classification_only(result) -> bool:
         # Intent tuple — detection-only classification data; the
         # resource comes from the typed registry, never the engine).
         "followup_intents",
+        # Spec 050 revision 4 (W-2): every non-consequential intent matched
+        # across clauses (closed Intent tuple, detection-only; read by the
+        # safety verdict, never selects a tool or authorizes anything).
+        "workflow_intents",
         # Campaign count: the optional COMPLETED lifecycle filter named
         # by the request (closed string metadata; selects no tool and
         # carries no authorization).

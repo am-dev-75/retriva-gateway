@@ -24,10 +24,83 @@ def _v(message, path="auto"):
 
 
 def test_t1b_sets_partition_the_safe_workflow_intents():
-    assert len(T1B_READ_INTENTS) == 12
-    assert len(T1B_WORKFLOW_INTENTS) == 14
+    # Revision 4 (W-3): 12 + 1 read intents, 14 + 2 workflow intents.
+    assert len(T1B_READ_INTENTS) == 13
+    assert len(T1B_WORKFLOW_INTENTS) == 16
     assert not T1B_READ_INTENTS & T1B_WORKFLOW_INTENTS
-    assert T1B_READ_INTENTS | T1B_WORKFLOW_INTENTS == _SAFE_WORKFLOW_INTENTS
+    assert _SAFE_WORKFLOW_INTENTS <= T1B_READ_INTENTS | T1B_WORKFLOW_INTENTS
+    assert (T1B_READ_INTENTS | T1B_WORKFLOW_INTENTS) - _SAFE_WORKFLOW_INTENTS \
+        == {Intent.ACP_EVIDENCE_ENRICHMENT_STATUS,
+            Intent.COMPANY_IMPORT_REVIEW, Intent.CAMPAIGN_AUDIENCE_REVIEW}
+
+
+def test_every_non_consequential_agent_loop_intent_is_partitioned():
+    """W-3: every engine intent the pipeline can route to AGENT_LOOP with
+    no consequential operation is in exactly one T1b set, so a new intent
+    cannot silently fall into the T1b-workflow fallback."""
+    from retriva_gateway.core.routing import policy
+    not_agent_loop = {
+        Intent.RAG_QUESTION, Intent.WORKFLOW_DOCUMENTATION,
+        Intent.STATUS_EXPLANATION, Intent.CAPABILITY_QUESTION,
+        Intent.AMBIGUOUS, Intent.UNSUPPORTED, Intent.CLARIFICATION_REQUIRED,
+    }
+    for intent in Intent:
+        if intent in policy._CONSEQUENTIAL or intent in not_agent_loop:
+            continue
+        assert intent in T1B_READ_INTENTS | T1B_WORKFLOW_INTENTS, intent
+
+
+@pytest.mark.parametrize("message", [
+    "Mostra lo stato della campagna 2026-ZERO-EU e crea la campagna 2026-ONE",
+    "Crea la campagna 2026-ONE e mostra lo stato della campagna 2026-ZERO-EU",
+    "Show the qualification status and qualify the attached companies",
+    "Show the ACP versions and generate a new ACP",
+    "Show the active ACP and propose a cohort",
+    "List the exclusions and propose an exclusion for competitor ACME",
+    "Show the grace policy and draft a new grace policy with 90 days",
+    "Check the eligibility of ACME and create campaign 2026-Y",
+])
+def test_read_then_command_keeps_the_workflow_class(message):
+    """W-2: the read clause never hides a workflow clause."""
+    routed = route_non_streaming(message)
+    if routed.route.value != "AGENT_LOOP":
+        pytest.skip("engine does not route this shape to the agent loop")
+    assert safety_verdict(routed).safety_class is SafetyClass.T1B_WORKFLOW
+    assert safety_verdict(routed, path="data").safety_class is \
+        SafetyClass.T1B_WORKFLOW
+
+
+def test_enrichment_status_is_a_t1b_read():
+    assert _v("Show me the enrichment job ench_5").safety_class is \
+        SafetyClass.T1B_READ
+
+
+def test_route_without_engine_result_is_never_terminal():
+    """W-9: a Phase D classifier route has no engine result; its intent is
+    untrusted and cannot create a T-class."""
+    import dataclasses
+    routed = route_non_streaming("Crea la campagna 2026-ZERO-EU")
+    phase_d = dataclasses.replace(routed, engine_result=None)
+    verdict = safety_verdict(phase_d)
+    assert verdict.safety_class is SafetyClass.NON_TERMINAL
+
+
+def test_seed_never_reaches_the_t1b_fallback():
+    """W-3 defense in depth: no seed case's agent-loop intents fall
+    outside both T1b sets."""
+    import json
+    from pathlib import Path
+    seed = next(Path(__file__).resolve().parents[1].glob(
+        "specs/050-*/eval-corpus-seed.jsonl"))
+    covered = T1B_READ_INTENTS | T1B_WORKFLOW_INTENTS
+    for line in seed.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        routed = route_non_streaming(json.loads(line)["text"])
+        engine = routed.engine_result
+        if (routed.route.value == "AGENT_LOOP" and engine is not None
+                and not engine.consequential_operations):
+            assert ({engine.intent} | set(engine.workflow_intents)) <= covered
 
 
 @pytest.mark.parametrize("message, cls", [

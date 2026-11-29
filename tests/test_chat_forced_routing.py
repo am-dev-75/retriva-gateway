@@ -347,6 +347,18 @@ def _forced(message, monkeypatch, mode="active"):
     ("Le aziende del file sono già state incluse in campagne passate?",
      "READ_ARTIFACT"),
     ("Spiegami come funziona il grace period", "READ_ARTIFACT"),
+    # Revision 4 (W-2): a read followed by a workflow command keeps the
+    # command's admission in either order; (W-3) a job-status read is
+    # read-only.
+    ("Mostra lo stato della campagna 2026-ZERO-EU e crea la campagna "
+     "2026-ONE", "NON_DESTRUCTIVE"),
+    ("Crea la campagna 2026-ONE e mostra lo stato della campagna "
+     "2026-ZERO-EU", "NON_DESTRUCTIVE"),
+    ("Show the grace policy and draft a new grace policy with 90 days",
+     "NON_DESTRUCTIVE"),
+    ("Check the eligibility of ACME and create campaign 2026-Y",
+     "NON_DESTRUCTIVE"),
+    ("Show me the enrichment job ench_5", "READ_ARTIFACT"),
 ])
 def test_forced_turn_gets_its_typed_admission(message, admission,
                                               monkeypatch):

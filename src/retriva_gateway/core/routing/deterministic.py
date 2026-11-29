@@ -75,6 +75,7 @@ follow-up-shaped turns therefore abstain to AMBIGUOUS carrying
 when they carry no workflow signal at all (bare "yes" — legacy parity).
 """
 
+import dataclasses
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -951,6 +952,13 @@ class DeterministicResult:
     # order.  Detection-only — the resource comes from the typed
     # workflow-context registry, never from the engine.
     followup_intents: Tuple["Intent", ...] = ()
+    #: Spec 050 revision 4 (W-2): every non-consequential operation intent
+    #: matched in any clause (strong or weak), in clause order, without
+    #: duplicates.  Detection-only: it is read by the safety verdict to
+    #: tell a pure status read from a read-then-command message, and never
+    #: selects a tool or authorizes anything.  Empty when no clause
+    #: carries such a match.
+    workflow_intents: Tuple["Intent", ...] = ()
     #: R-CAMPAIGN-COUNT only: the optional lifecycle filter the request
     #: names ('completed'/'done'/'finished' -> COMPLETED).  Routing
     #: metadata only — it selects no tool and carries no authorization.
@@ -1086,8 +1094,34 @@ class DeterministicEngine:
         for name, rule in self._ordered_rules():
             outcome = rule(scan)
             if outcome is not None:
-                return outcome
-        return self._ambiguous_default(scan)
+                return self._with_workflow_intents(outcome, scan)
+        return self._with_workflow_intents(
+            self._ambiguous_default(scan), scan)
+
+    @staticmethod
+    def _with_workflow_intents(result: DeterministicResult,
+                               scan: "_MessageScan") -> DeterministicResult:
+        """Attach the detection-only ``workflow_intents`` (W-2).
+
+        Strong matches count in every clause.  Weak matches (pronoun or
+        generic-resource objects) count only outside the clauses that carry
+        the winning intent: inside them they are alternative readings of
+        the same verb ("Show the results for the last job"), not a second
+        request.
+        """
+        winning = {m.clause_index for m in scan.effective_matches
+                   if m.intent is result.intent}
+        seen: List[Intent] = []
+        for match in scan.effective_matches:
+            if match.intent is None or match.consequential:
+                continue
+            if not match.strong and match.clause_index in winning:
+                continue
+            if match.intent not in seen:
+                seen.append(match.intent)
+        if not seen:
+            return result
+        return dataclasses.replace(result, workflow_intents=tuple(seen))
 
     def _ordered_rules(self):
         """Rules in explicit priority order (never incidental source order)."""
