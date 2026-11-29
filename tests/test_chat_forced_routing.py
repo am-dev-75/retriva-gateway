@@ -29,7 +29,7 @@ from retriva_gateway.agent.tools import ToolContext, ToolDefinition
 from retriva_gateway.api.v2.chat import (
     _AGENT_SENTINEL,
     _AgentAdmission,
-    _FORCED_READ_ONLY_AGENT,
+    _ForcedReadAdmission,
     _run_agent_mode,
 )
 from retriva_gateway.config import settings
@@ -75,7 +75,8 @@ def test_override_forces_read_only_agent_for_plain_question(mode, monkeypatch):
     monkeypatch.setattr(settings, "AGENT_INTENT_ROUTER_MODE", mode)
     monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
     outcome = _run_agent_mode(_request(RAG_QUESTION), "corr")
-    assert outcome is _FORCED_READ_ONLY_AGENT
+    assert isinstance(outcome, _ForcedReadAdmission)
+    assert outcome.admission == "READ_ARTIFACT"
 
 
 @pytest.mark.parametrize("mode", ["off", "shadow", "active"])
@@ -85,7 +86,7 @@ def test_override_preserves_terminal_safety_clarification(mode, monkeypatch):
     outcome = _run_agent_mode(_request(CLARIFY_COMMAND), "corr")
     # A deterministic guard/veto terminal outcome is returned as the
     # existing clarification, never converted into an agent turn.
-    assert outcome is not _FORCED_READ_ONLY_AGENT
+    assert not isinstance(outcome, _ForcedReadAdmission)
     assert outcome is not _AGENT_SENTINEL
     assert not isinstance(outcome, _AgentAdmission)
     body = json.loads(outcome.body)
@@ -101,7 +102,7 @@ def test_override_keeps_consequential_command_on_normal_path(monkeypatch):
     # The write command is NOT downgraded to the read-only subset: it
     # keeps the established agent command/confirmation semantics.
     assert isinstance(outcome, _AgentAdmission)
-    assert outcome is not _FORCED_READ_ONLY_AGENT
+    assert not isinstance(outcome, _ForcedReadAdmission)
     assert outcome.claimed is None
 
 
@@ -152,7 +153,9 @@ def test_override_off_mode_never_builds_routing_context(monkeypatch):
         raise AssertionError("mode off built the workflow-context registry")
 
     monkeypatch.setattr(chat_mod, "_build_routing_context", explode)
-    assert _run_agent_mode(_request(RAG_QUESTION), "corr") is _FORCED_READ_ONLY_AGENT
+    outcome = _run_agent_mode(_request(RAG_QUESTION), "corr")
+    assert isinstance(outcome, _ForcedReadAdmission)
+    assert outcome.admission == "READ_ARTIFACT"
 
 
 @pytest.mark.asyncio
@@ -171,7 +174,9 @@ async def test_chat_dispatch_uses_read_only_admission(monkeypatch):
     response = await chat_mod.chat(_request(RAG_QUESTION))
     assert response.status_code == 200
     fake.assert_awaited_once()
-    assert fake.await_args.kwargs.get("read_only_only") is True
+    # Spec 050 D-32: a typed read admission, not "not destructive".
+    assert fake.await_args.kwargs.get("admission") == "READ_ARTIFACT"
+    assert fake.await_args.kwargs.get("read_only_only") is not True
 
 
 @pytest.mark.asyncio
@@ -191,6 +196,7 @@ async def test_chat_dispatch_write_command_is_not_read_only(monkeypatch):
     assert response.status_code == 200
     fake.assert_awaited_once()
     assert fake.await_args.kwargs.get("read_only_only") is not True
+    assert fake.await_args.kwargs.get("admission") is None
 
 
 @pytest.mark.asyncio
@@ -265,7 +271,8 @@ def test_incident_class_enters_read_only_agent(mode, message, monkeypatch):
     monkeypatch.setattr(settings, "AGENT_INTENT_ROUTER_MODE", mode)
     monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
     outcome = _run_agent_mode(_request(message), "corr")
-    assert outcome is _FORCED_READ_ONLY_AGENT
+    assert isinstance(outcome, _ForcedReadAdmission)
+    assert outcome.admission == "READ_ARTIFACT"
 
 
 @pytest.mark.parametrize("message", [
@@ -280,7 +287,7 @@ def test_safety_terminal_classes_stay_terminal(message, monkeypatch):
     monkeypatch.setattr(settings, "AGENT_INTENT_ROUTER_MODE", "active")
     monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
     outcome = _run_agent_mode(_request(message), "corr")
-    assert outcome is not _FORCED_READ_ONLY_AGENT
+    assert not isinstance(outcome, _ForcedReadAdmission)
     assert outcome is not _AGENT_SENTINEL
     assert not isinstance(outcome, _AgentAdmission)
     body = json.loads(outcome.body)
@@ -296,7 +303,7 @@ def test_incident_class_with_flag_absent_stays_on_deterministic_path(
                               "corr")
     # Switch OFF: the same question still clarifies (Spec 040 Phase C/D
     # concern, explicitly out of scope for the forced-override fix).
-    assert outcome is not _FORCED_READ_ONLY_AGENT
+    assert not isinstance(outcome, _ForcedReadAdmission)
     assert outcome is not _AGENT_SENTINEL
     body = json.loads(outcome.body)
     assert body["role"] == "assistant"
@@ -308,3 +315,123 @@ def test_incident_class_streaming_falls_through(monkeypatch):
     monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
     assert _run_agent_mode(
         _request(INCIDENT_CLASS_IT, stream=True), "corr") is None
+
+
+
+# ---------------------------------------------------------------------------
+# Spec 050 Phase 1, task 1.3 (D-32, D-35, OP-22, OP-26): typed admissions
+# on the forced and v2 FAMILY paths.
+# ---------------------------------------------------------------------------
+
+from retriva_gateway.agent.tool_effects import Admission, admitted_names  # noqa: E402
+from retriva_gateway.agent.tools import build_default_tool_registry  # noqa: E402
+
+
+def _forced(message, monkeypatch, mode="active"):
+    monkeypatch.setattr(settings, "AGENT_INTENT_ROUTER_MODE", mode)
+    monkeypatch.setattr(settings, "AGENT_TOOLS_ENABLED", True)
+    return _run_agent_mode(_request(message), "corr")
+
+
+@pytest.mark.parametrize("message, admission", [
+    # vetoed (negated / hypothetical / quoted): PURE_READ
+    ("Non creare la campagna 2026-ZERO-EU, dimmi solo se esiste già",
+     "PURE_READ"),
+    ("E se committassimo il batch batch_7?", "PURE_READ"),
+    ('Scrivi "approva acpver_123" nel documento', "PURE_READ"),
+    # T1b-read (status / count): READ_ARTIFACT
+    ("Quante campagne abbiamo fatto nel 2025?", "READ_ARTIFACT"),
+    # T1b-workflow: today's admission is kept (addendum item 4)
+    ("Crea la campagna 2026-ZERO-EU", "NON_DESTRUCTIVE"),
+    # adjacent ambiguity (2026-11-11 addendum) and informational
+    ("Le aziende del file sono già state incluse in campagne passate?",
+     "READ_ARTIFACT"),
+    ("Spiegami come funziona il grace period", "READ_ARTIFACT"),
+])
+def test_forced_turn_gets_its_typed_admission(message, admission,
+                                              monkeypatch):
+    outcome = _forced(message, monkeypatch)
+    assert isinstance(outcome, _ForcedReadAdmission), message
+    assert outcome.admission == admission, message
+
+
+def test_forced_negated_create_has_no_create_campaign(monkeypatch):
+    outcome = _forced(
+        "Non creare la campagna 2026-ZERO-EU, dimmi solo se esiste già",
+        monkeypatch)
+    names = admitted_names(build_default_tool_registry(), outcome.admission)
+    assert "create_campaign" not in names
+    assert "get_campaign" in names
+    # Before Spec 050 the same turn was served "not destructive", which
+    # admitted create_campaign.
+    assert "create_campaign" in admitted_names(
+        build_default_tool_registry(), Admission.NON_DESTRUCTIVE)
+
+
+def test_v2_family_turn_cannot_call_mark_company_addressed():
+    names = admitted_names(build_default_tool_registry(),
+                           Admission.READ_ARTIFACT)
+    for tool in ("mark_company_addressed", "create_campaign",
+                 "approve_campaign_audience", "generate_acp",
+                 "qualify_candidates", "stage_campaign_company_list_attachment"):
+        assert tool not in names, tool
+
+
+@pytest.mark.asyncio
+async def test_v2_family_path_passes_read_artifact(monkeypatch):
+    import importlib
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from fastapi.responses import JSONResponse
+
+    chat_mod = importlib.import_module("retriva_gateway.api.v2.chat")
+    fake = AsyncMock(return_value=JSONResponse(content={"ok": True}))
+    monkeypatch.setattr(chat_mod, "_agent_chat", fake)
+    source = __import__("inspect").getsource(chat_mod._resolve_semantic)
+    assert "admission=Admission.READ_ARTIFACT.value" in source
+    assert "read_only_only=True" not in source
+
+
+@pytest.mark.parametrize("admission", [Admission.READ_ARTIFACT])
+def test_export_reachable_on_v2_family_and_forced_paths(admission):
+    # OP-26: the Excel export (SESSION_ARTIFACT) stays callable on read
+    # paths; it is not callable on PURE_READ (vetoed) turns.
+    reg = build_default_tool_registry()
+    assert "export_campaign_companies" in admitted_names(reg, admission)
+    assert "export_campaign_companies" not in admitted_names(
+        reg, Admission.PURE_READ)
+
+
+def test_write_reachability_table(monkeypatch):
+    """Spec 050 §8.2: every STATE_CHANGE, STAGING and PAID_COMPUTE tool is
+    reachable only at NON_DESTRUCTIVE or FULL admission, i.e. on the T1
+    (T1a / T1b-workflow), T2 and attachment routes, never on a routed read
+    path (PURE_READ, READ_ARTIFACT)."""
+    for flag in (False, True):
+        monkeypatch.setattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED",
+                            flag)
+        reg = build_default_tool_registry()
+        writes = {n for n in reg.names()
+                  if reg.get(n).effect in ("STATE_CHANGE", "STAGING",
+                                           "PAID_COMPUTE")}
+        read_paths = (admitted_names(reg, Admission.PURE_READ)
+                      | admitted_names(reg, Admission.READ_ARTIFACT))
+        assert not writes & read_paths
+        full = admitted_names(reg, Admission.FULL)
+        non_destructive = admitted_names(reg, Admission.NON_DESTRUCTIVE)
+        table = {n: ("FULL" if n not in non_destructive
+                     else "NON_DESTRUCTIVE+FULL") for n in sorted(writes)}
+        assert set(table) == writes and writes <= full
+        # destructive tools only at FULL (T1a / T2 / attachment)
+        for n, levels in table.items():
+            assert (levels == "FULL") is reg.get(n).destructive, n
+
+
+def test_forced_consequential_candidate_still_clarifies(monkeypatch):
+    # The D-29 demotion of CONSEQUENTIAL_CANDIDATE is a flagged v3 /
+    # plane-hint behavior (Phase 2), not one of the unflagged Phase 1
+    # changes: on today's forced path it stays the terminal clarification.
+    outcome = _forced("approva", monkeypatch)
+    assert not isinstance(outcome, _ForcedReadAdmission)
+    assert json.loads(outcome.body)["content"]

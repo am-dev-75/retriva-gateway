@@ -262,6 +262,48 @@ async def test_router_routed_turn_never_executes_destructive_tool():
     assert result.tool_calls_executed[0]["tool"] == "delete_campaign"
 
 
+@pytest.mark.asyncio
+async def test_router_routed_turn_never_executes_non_destructive_write():
+    """Spec 040 §9 invariant 1, strengthened by Spec 050 D-32 (F-1): a
+    router-routed FAMILY turn runs at READ_ARTIFACT, so a write that is
+    not flagged destructive (mark_company_addressed-shaped) is neither
+    offered in the schema nor executed."""
+    calls = []
+
+    async def _mark(args, ctx):
+        calls.append(args)
+        return {"chat_summary": "marked"}
+
+    registry = _registry()
+    registry.register(ToolDefinition(
+        name="mark_company_addressed", description="non-destructive write",
+        parameters={"type": "object", "properties": {}, "required": []},
+        execute=_mark, effect="STATE_CHANGE", destructive=False))
+    ctx = ToolContext(session_id="s", kb_id="k")
+    call = {
+        "id": "c1", "type": "function",
+        "function": {"name": "mark_company_addressed", "arguments": "{}"},
+    }
+    seen = []
+
+    async def fake_chat(payload, stream=False):
+        seen.append(payload)
+        return (_llm_response(tool_calls=[call]) if len(seen) == 1
+                else _llm_response(content="done"))
+
+    with patch(
+        "retriva_gateway.agent.loop.core_client.chat_completions",
+        new=AsyncMock(side_effect=fake_chat),
+    ):
+        result = await run_agent_loop(
+            user_message="Segna come indirizzate...", registry=registry,
+            ctx=ctx, kb_ids=["k"], admission="READ_ARTIFACT")
+    offered = {t["function"]["name"] for t in seen[0]["tools"]}
+    assert offered == {"list_campaigns"}
+    assert result.tool_calls_executed[0]["ok"] is False
+    assert calls == []
+
+
 # ---------------------------------------------------------------------------
 # Invariant 5 / 6 — cards are the catalog; privacy allowlist
 # ---------------------------------------------------------------------------

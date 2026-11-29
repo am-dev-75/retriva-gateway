@@ -216,10 +216,38 @@ class _AgentAdmission:
         self.resolved = resolved
 
 
-#: Marker for a user-forced turn that reached the agent loop through the
-#: read-only admission subset (destructive=False), matching semantic
-#: FAMILY routing.  Constructed only by ``_forced_agent_route``.
-_FORCED_READ_ONLY_AGENT = object()
+class _ForcedReadAdmission:
+    """A user-forced turn served by the agent loop at a typed read
+    admission (Spec 050 D-32 / D-35, conformance fix of the 2026-11-09
+    addendum item 4 and the 2026-11-11 addendum).
+
+    Constructed only by ``_forced_agent_route``.  ``admission`` is
+    ``PURE_READ`` when the turn is vetoed (negated, hypothetical, quoted,
+    suspected write, non-consequential multi-intent), ``NON_DESTRUCTIVE``
+    for an engine T1b-workflow route (today's admission, kept), and
+    ``READ_ARTIFACT`` otherwise (T1b-read, the adjacent-ambiguity class,
+    informational and ambiguous turns).
+    """
+
+    def __init__(self, admission: str):
+        self.admission = admission
+
+
+def _forced_read_admission(routed) -> "_ForcedReadAdmission":
+    from retriva_gateway.agent.tool_effects import Admission
+    from retriva_gateway.core.routing.safety import (
+        SafetyClass,
+        safety_verdict,
+    )
+
+    verdict = safety_verdict(routed, path="data")
+    if verdict.safety_class is SafetyClass.T1B_WORKFLOW:
+        return _ForcedReadAdmission(Admission.NON_DESTRUCTIVE.value)
+    if verdict.safety_class is SafetyClass.T1B_READ:
+        return _ForcedReadAdmission(Admission.READ_ARTIFACT.value)
+    if not verdict.writes_allowed:
+        return _ForcedReadAdmission(Admission.PURE_READ.value)
+    return _ForcedReadAdmission(Admission.READ_ARTIFACT.value)
 
 
 def _is_pure_adjacent_ambiguity(routed) -> bool:
@@ -288,7 +316,7 @@ def _forced_agent_route(request: ChatRequest, corr_id: str):
             # not a safety-terminal one.  The override changes plane
             # selection only, so the turn enters the read-only loop.
             served_route = "AGENT_LOOP"
-            outcome = _FORCED_READ_ONLY_AGENT
+            outcome = _forced_read_admission(routed)
         else:
             # Terminal safety outcome: keep the existing deterministic
             # clarification (guards/vetoes were authoritative).
@@ -313,10 +341,11 @@ def _forced_agent_route(request: ChatRequest, corr_id: str):
         outcome = _AgentAdmission(
             claimed=routed.claimed, resolved=routed.resolved)
     else:
-        # Informational, ambiguous-non-adjacent, or safe-workflow turn:
-        # force the Company Intelligence plane with read-only admission.
+        # Informational, ambiguous-non-adjacent, vetoed or safe-workflow
+        # turn: force the Company Intelligence plane at a typed read
+        # admission (Spec 050 D-32 / D-35).
         served_route = "AGENT_LOOP"
-        outcome = _FORCED_READ_ONLY_AGENT
+        outcome = _forced_read_admission(routed)
 
     routing_metrics().inc(
         "routing_decision_total", route=served_route,
@@ -647,7 +676,8 @@ async def _classify_and_apply(message, routed, routing, corr_id):
 async def _agent_chat(request: ChatRequest, corr_id: str, *,
                       legacy_error_body: bool = False,
                       claimed=None, resolved=None,
-                      read_only_only: bool = False) -> JSONResponse:
+                      read_only_only: bool = False,
+                      admission: Optional[str] = None) -> JSONResponse:
     """Run the bounded agent loop (async; called from the chat endpoint).
 
     ``legacy_error_body`` preserves the exact legacy qualification-
@@ -715,6 +745,7 @@ async def _agent_chat(request: ChatRequest, corr_id: str, *,
                 else get_workflow_context_registry()),
             resolved_reference=resolved,
             read_only_only=read_only_only,
+            admission=admission,
         )
     except AgentLoopError as e:
         if legacy_error_body:
@@ -885,8 +916,12 @@ async def _resolve_semantic(request: ChatRequest, eligible, corr_id: str):
     if result.decision == "RAG":
         return None
     if result.decision == "FAMILY":
+        # Spec 050 D-32 (OP-22, OP-26): the semantic FAMILY path is a read
+        # admission (READ and SESSION_ARTIFACT tools only), no longer
+        # "not destructive".  Band turns are never vetoed.
+        from retriva_gateway.agent.tool_effects import Admission
         return await _agent_chat(
-            request, corr_id, read_only_only=True)
+            request, corr_id, admission=Admission.READ_ARTIFACT.value)
     from retriva_gateway.core.routing.messages import (
         detect_language,
         normalize_language,
@@ -946,13 +981,13 @@ async def chat(request: ChatRequest):
         return await _agent_chat(
             request, corr_id,
             legacy_error_body=(settings.AGENT_INTENT_ROUTER_MODE == "off"))
-    if agent_result is _FORCED_READ_ONLY_AGENT:
-        # User-forced Company Intelligence turn: same read-only admission
-        # subset used by semantic FAMILY routing (destructive tools filtered
-        # out at execution time).
+    if isinstance(agent_result, _ForcedReadAdmission):
+        # User-forced Company Intelligence turn at its typed read
+        # admission (Spec 050 D-32); filtered pre-loop, at dispatch and at
+        # execution.
         return await _agent_chat(
             request, corr_id, legacy_error_body=False,
-            read_only_only=True)
+            admission=agent_result.admission)
     if isinstance(agent_result, _AgentAdmission):
         # Phase C: agent-loop admission carrying the server-only
         # claimed execution context and/or the ordinary resolved
