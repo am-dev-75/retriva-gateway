@@ -258,10 +258,13 @@ def test_data_hint_vetoed_and_suspected():
 
 
 def test_kb_hint_table():
-    for cls in (C.T1A, C.T1B_READ, C.T1B_WORKFLOW, C.T2, C.T3, C.T4):
+    for cls in (C.T1A, C.T2, C.T3, C.T4):
         assert resolve_planes(v(cls), path="kb", mode="active").kind == \
             CLARIFY_KB_SELECTED
-    assert resolve_planes(v(), path="kb", mode="active").kind == RAG
+    # Revision 4 (W-6): T1b turns are answered from the documents.
+    for cls in (C.T1B_READ, C.T1B_WORKFLOW, C.NON_TERMINAL):
+        r = resolve_planes(v(cls), path="kb", mode="active")
+        assert (r.kind, r.admission) == (RAG, "NONE")
 
 
 # ---------------------------------------------------------------------------

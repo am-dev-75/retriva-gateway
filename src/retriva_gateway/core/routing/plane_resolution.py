@@ -185,7 +185,11 @@ def resolve_planes(verdict: SafetyVerdict, *, path: str, mode: str,
     cls = verdict.safety_class
 
     if path == "kb":
-        if verdict.terminal and cls is not SafetyClass.T5:
+        # Revision 4 (W-6): T1b turns are answered from the documents
+        # (admission NONE: nothing can run); T1a and T2-T4 keep the
+        # "you selected Documents" clarification.
+        if cls in (SafetyClass.T1A, SafetyClass.T2, SafetyClass.T3,
+                   SafetyClass.T4):
             return Resolution(CLARIFY_KB_SELECTED, plane_source="hint")
         return Resolution(RAG, planes=("KB",), plane_source="hint")
 
