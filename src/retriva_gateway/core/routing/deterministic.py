@@ -158,25 +158,18 @@ def is_bare_affirmative_message(message: str) -> bool:
     return stripped in _BARE_AFFIRMATIVE_FORMS
 
 
+# Spec 050 §5.4: the governed safety patterns live in their own manifest.
+from retriva_gateway.core.routing.safety_patterns import (  # noqa: E402
+    _CONDITIONAL_SUBORDINATORS,
+    _HYPOTHETICAL_ANCHORS,
+    _QUOTE_FRAMING_ANCHORS,
+    _QUOTED_PATTERNS,
+)
+
 # ---------------------------------------------------------------------------
 # Quoted-content masking (R-QUOTED; A10/A12).
 # ---------------------------------------------------------------------------
 
-_QUOTED_PATTERNS = [
-    re.compile(r"```.*?```", re.DOTALL),          # fenced code blocks
-    re.compile(r"~~~.*?~~~", re.DOTALL),
-    re.compile(r"`[^`\n]{1,400}`"),               # inline code spans
-    re.compile(r"“[^“”\n]{1,400}”"),              # smart double quotes
-    re.compile(r"\"[^\"\n]{1,400}\""),            # straight double quotes
-    # Straight single quotes: only as genuine delimiters (not elision
-    # apostrophes such as Italian "l'ACP" / "l'ultima", which are flanked by
-    # word characters). Lookarounds require the quote to be bounded by a
-    # non-word character on each side so two unrelated apostrophes are never
-    # joined into one quoted span.
-    re.compile(r"(?<!\w)'[^'\n]{1,400}'(?!\w)"),  # straight single quotes (delimited)
-    re.compile(r"«[^»\n]{1,400}»"),
-    re.compile(r"‘[^‘’\n]{1,400}’"),              # smart single quotes
-]
 
 _MASK_TOKEN = " \uE000 "
 
@@ -701,16 +694,7 @@ _IMPERATIVE_MARKERS = re.compile(
 # ("Fallo.") stays under the Phase C confirmation path.
 _CLITIC_IMPERATIVE = re.compile(r"\b(?:fallo|falla|falli|falle)(?:\s+pure)?\b")
 
-_HYPOTHETICAL_ANCHORS = re.compile(
-    r"(?:what\s+if|suppos\w+|assuming|if\s+we\s+were\s+to|hypothetic\w+|"
-    r"would\s+it\s+be\s+possible|write\s+(?:me\s+)?an?\s+(?:prompt|"
-    r"example)|show\s+(?:me\s+)?an?\s+example|draft\s+(?:me\s+)?an?\s+"
-    r"request|give\s+(?:me\s+)?an?\s+example|"
-    r"e\s+se|se\s+potess\w+|se\s+riusciss\w+|se\s+fossimo|ipotizz\w+|"
-    r"suppon\w+|immagin\w+|"
-    r"scrivi\s+un\s+prompt|scrivimi\s+un\s+prompt|fammi\s+un\s+esempio|"
-    r"mostra\s+un\s+esempio|bozza\s+(?:di\s+)?una?\s+richiesta)\b"
-)
+
 
 _QUESTION_ANCHORS = re.compile(
     r"(?:can\s+(?:retriva|you|we)|could\s+(?:retriva|you|we)|"
@@ -820,10 +804,6 @@ _PROMPT_WRITING_RE = re.compile(
 # consequential candidate, enter the agent loop, or acquire classifier
 # authority.  The anchor requires the command word and does NOT fire on every
 # colon or on genuine direct commands.
-_QUOTE_FRAMING_ANCHORS = re.compile(
-    r"(?:quote|cite|repeat|transcribe|write\s+down)\s+this\s+command"
-    r"|(?:cita(?:ndo)?|ripeti|trascrivi|scrivi)\s+questo\s+comando"
-)
 
 # Follow-up shapes (Phase C registry absent; Phase B abstains -> AMBIGUOUS).
 _BARE_AFFIRMATIVES = {
@@ -913,6 +893,43 @@ class ClauseAnalysis:
     def claimed(self) -> bool:
         """Doc-framed / hypothetical / negated clauses claim their verbs."""
         return self.doc_framed or self.hypothetical or self.negated
+
+
+def _verb_position(text: str, verb: str) -> int:
+    match = re.search(r"\b" + re.escape(verb) + r"\b", text)
+    if match is not None:
+        return match.start()
+    index = text.find(verb)
+    return index if index >= 0 else len(text)
+
+
+def _conditional_command_clause(clause: "ClauseAnalysis") -> bool:
+    """Spec 050 D-5(b): a command match preceded by a conditional
+    subordinator in the same clause.
+
+    A command match is a consequential match, or a T1b-workflow match whose
+    verb has no T1b-read reading in the same clause.  A clause without a
+    command match is never touched, so a read never becomes hypothetical.
+    """
+    from retriva_gateway.core.routing.safety import (
+        T1B_READ_INTENTS,
+        T1B_WORKFLOW_INTENTS,
+    )
+
+    if not clause.command_matches:
+        return False
+    read_verbs = {m.verb for m in clause.command_matches
+                  if m.intent in T1B_READ_INTENTS}
+    for match in clause.command_matches:
+        is_command = match.consequential or (
+            match.intent in T1B_WORKFLOW_INTENTS
+            and match.verb not in read_verbs)
+        if not is_command:
+            continue
+        verb_at = _verb_position(clause.text, match.verb)
+        if _CONDITIONAL_SUBORDINATORS.search(clause.text[:verb_at]):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -1116,6 +1133,13 @@ class DeterministicEngine:
                 continue
             clause.command_matches = self._command_matches_in_clause(
                 clause, all_family_nouns)
+            if _conditional_command_clause(clause):
+                # Spec 050 D-5(b): the splitter consumed the conjunction
+                # that carried the hypothetical framing ("Ok, e se
+                # committassimo ..."); the clause is hypothetical and its
+                # verbs are claimed, exactly like an anchored clause.
+                clause.hypothetical = True
+                clause.command_matches = []
         self._add_clitic_multi_intent(clauses)
 
     def _add_clitic_multi_intent(self, clauses: List[ClauseAnalysis]) -> None:

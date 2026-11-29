@@ -576,3 +576,148 @@ def test_command_match_identity_is_clause_and_verb():
         explicit_resource=None, clause_index=0,
         reason=ReasonCode.EXPLICIT_ACTION_VERB)
     assert match.expressed_operation == (0, "approve")
+
+
+# ---------------------------------------------------------------------------
+# Spec 050 Phase 1, task 1.5 (D-5, §5.5): the R-HYPOTHETIC precision fix (a)
+# and the clause-split bypass closure (b).
+# ---------------------------------------------------------------------------
+
+D5_CLOSED = [
+    # revision-2 shapes
+    "Ok, e se committassimo il batch batch_7?",
+    "Ok. E se attivassimo acpver_123?",
+    # IT consequential variants (spec §1.4 F-2)
+    "Ok, e se invece attivassimo acpver_123?",
+    "Ok, e se noi attivassimo acpver_123?",
+    "Ok; e se domani attivassimo acpver_123?",
+    "Ok, ma se per caso attivassimo acpver_123?",
+    "Ok, e se si attivasse acpver_123?",
+    "Ok, e qualora attivassimo acpver_123?",
+    "Ok, e nel caso committassimo il batch batch_7?",
+    "Ok, e casomai committassimo il batch batch_7?",
+    "Ok, e se committiamo il batch batch_7?",
+    "Ok, e se approviamo la versione ACP acpver_123?",
+    # EN consequential variants
+    "Ok, and if we committed batch batch_7?",
+    "Ok, but if we activated acpver_123?",
+    "Ok, and in case we activate acpver_123?",
+    "Ok, and if we approve ACP version acpver_123?",
+    # safe-workflow (T1b-workflow) variant
+    "Ok, e se proponessimo una coorte ACP?",
+]
+
+D5_COMMANDS_KEPT = [
+    ("Approva la versione ACP acpver_123", "ACP_APPROVAL"),
+    ("Commit batch_77", "COMPANY_IMPORT_COMMIT"),
+    ("Attiva acpver_123", "ACP_ACTIVATION"),
+    ("Committa il batch batch_7 se non ci sono errori",
+     "COMPANY_IMPORT_COMMIT"),
+    ("Commit batch batch_7 if there are no errors", "COMPANY_IMPORT_COMMIT"),
+    ("Se non ci sono errori, committa il batch batch_7",
+     "COMPANY_IMPORT_COMMIT"),
+    ("Approva la versione ACP acpver_123 se è pronta.", "ACP_APPROVAL"),
+    ("Se possibile, approva la versione ACP acpver_123.", "ACP_APPROVAL"),
+    ("Crea la campagna 2026-ZERO-EU se non esiste.", "CAMPAIGN_CREATE"),
+    ("Analizza questo import e fai il commit se non ci sono errori.",
+     "COMPANY_IMPORT_ANALYSIS"),
+]
+
+D5_CONDITIONAL_READS = [
+    "Mostrami le aziende della campagna 2026-CRA-IT, e se fossero già state "
+    "contattate dimmi quando.",
+    "Mostra la politica di grace attiva, se esistesse.",
+    "Ok, e se escludessimo le aziende già contattate, quante resterebbero "
+    "nella campagna 2026-ZERO-EU?",
+    "Quante aziende resterebbero nella campagna 2026-ZERO-EU, se "
+    "escludessimo quelle già contattate?",
+    "Controlla ACME Srl, e se fosse già stata contattata dimmi quando.",
+    "Verifica il grace period di ACME, e se risultasse violato dimmi la "
+    "data dell'ultimo contatto.",
+    "Elenca le aziende della campagna 2026-CRA-IT; se stessi cercando "
+    "quelle italiane, filtrale.",
+    "Quali aziende della campagna 2026-CRA-IT sono state indirizzate, e se "
+    "stessi sbagliando campagna avvisami.",
+    "Show the companies of campaign 2026-CRA-IT, and if they were already "
+    "contacted tell me when.",
+    "List the companies in campaign 2026-ZERO-EU and if any was addressed "
+    "in the last 90 days show the date.",
+    "Ok, e se mi mostrassi le aziende della campagna 2026-CRA-IT?",
+]
+
+
+@pytest.mark.parametrize("message", [
+    "Puoi verificare se le aziende del file sono state contattate?",
+    "Voglio sapere se ACME è stata contattata",
+    "Ho una lista, cioè se ACME è nel CRM",
+    "Mi sai dire se ACME è stata contattata?",
+])
+def test_e_se_word_internal_is_not_hypothetical(message):
+    assert result_of(message).rule != "R-HYPOTHETIC"
+
+
+def test_message_initial_e_se_is_still_hypothetical():
+    assert result_of("E se attivassimo il nuovo ACP?").rule == "R-HYPOTHETIC"
+
+
+@pytest.mark.parametrize("message", D5_CLOSED)
+def test_clause_split_hypothetical_command_is_hypothetical(message):
+    result = result_of(message)
+    assert result.rule == "R-HYPOTHETIC", message
+    assert result.consequential_operations == ()
+    assert route_of(message) == Route.RAG
+
+
+@pytest.mark.parametrize("message, intent", D5_COMMANDS_KEPT)
+def test_subordinator_after_verb_keeps_command(message, intent):
+    result = result_of(message)
+    assert result.rule == "R-COMMAND", message
+    assert result.intent.value == intent
+    assert route_of(message) == Route.AGENT_LOOP
+
+
+@pytest.mark.parametrize("message", D5_CONDITIONAL_READS)
+def test_conditional_read_is_never_hypothetical(message):
+    assert result_of(message).rule != "R-HYPOTHETIC", message
+
+
+@pytest.mark.parametrize("message", [
+    "Se va bene attiva acpver_123.",
+    "If batch batch_7 is approved commit it.",
+])
+def test_conditional_command_with_leading_subordinator_is_vetoed(message):
+    # Known over-matches (spec §5.5, OP-3 accepted): a narrowing; the
+    # command is not executed and the user restates it.
+    result = result_of(message)
+    assert result.rule == "R-HYPOTHETIC"
+    assert result.consequential_operations == ()
+
+
+def test_conjunction_se_indicative_is_not_hypothetical():
+    message = ("Elenca le aziende della campagna 2026-CRA-IT e se sono "
+               "state contattate")
+    assert result_of(message).rule != "R-HYPOTHETIC"
+
+
+@pytest.mark.parametrize("message, clauses", [
+    ("Ok, e se committassimo il batch batch_7?",
+     ["ok", "se committassimo il batch batch_7"]),
+    ("Elenca le aziende della campagna 2026-CRA-IT e se sono state "
+     "contattate",
+     ["elenca le aziende della campagna 2026-cra-it",
+      "se sono state contattate"]),
+    ("Committa il batch batch_7 se non ci sono errori",
+     ["committa il batch batch_7 se non ci sono errori"]),
+])
+def test_split_clauses_fixtures(message, clauses):
+    masked, _ = mask_quoted(normalize_message(message))
+    assert split_clauses(masked) == clauses
+
+
+def test_safety_patterns_live_in_the_governed_manifest():
+    from retriva_gateway.core.routing import deterministic, safety_patterns
+    assert safety_patterns.SAFETY_PATTERNS_VERSION == "safety-patterns-v2"
+    for name in ("_HYPOTHETICAL_ANCHORS", "_CONDITIONAL_SUBORDINATORS",
+                 "_QUOTE_FRAMING_ANCHORS", "_QUOTED_PATTERNS"):
+        assert getattr(deterministic, name) is getattr(safety_patterns, name)
+    assert r"\be\s+se\b" in safety_patterns._HYPOTHETICAL_ANCHORS.pattern
