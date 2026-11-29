@@ -701,6 +701,21 @@ CAMPAIGN_PROXY_TIMEOUT = 30.0                # seconds
 
 _CAMPAIGN_PATH_FORBIDDEN = ("..", "://", "\\", "\x00", "\n", "\r")
 
+#: Spec 049 §8.6 / D-16 / ADR-048 Decision 6: CRM subpaths that are never
+#: public gateway API in v1.  The read-only presence check and the
+#: organization directory are reached only by the gateway chat tools (via
+#: the ingestion base URL, with the tools' trusted-attachment guards).
+#: Unconditional: independent of AGENT_CRM_PRESENCE_TOOLS_ENABLED.
+_CAMPAIGN_PROXY_DENIED_PREFIXES = ("addressed-history/presence",
+                                   "organizations/directory")
+
+
+def _campaign_path_denied(path: str) -> bool:
+    """True when the canonical campaign subpath is on the denylist."""
+    canonical = (path or "").rstrip("/").lower()
+    return any(canonical == prefix or canonical.startswith(prefix + "/")
+               for prefix in _CAMPAIGN_PROXY_DENIED_PREFIXES)
+
 
 def _campaign_path_safe(path: str) -> bool:
     """Reject traversal, separators, query/fragment injection and
@@ -819,6 +834,10 @@ async def crm_campaigns_passthrough(path: str, request: Request):
         return _gateway_error(
             400, "INVALID_PROXY_PATH",
             "the requested campaign path is not allowed")
+    if _campaign_path_denied(path):
+        return _gateway_error(
+            404, "NOT_FOUND",
+            "the requested campaign path is not available")
     body = await request.body()
     if len(body) > CAMPAIGN_PROXY_MAX_BODY:
         return _gateway_error(
