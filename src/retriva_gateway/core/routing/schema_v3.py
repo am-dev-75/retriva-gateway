@@ -67,7 +67,7 @@ class SemanticRouteDecisionV3(BaseModel):
         if list(self.families) != sorted(set(self.families)):
             raise ValueError("families must be sorted and unique")
         for name in self.families:
-            if not FAMILY_NAME_RE.match(name):
+            if not FAMILY_NAME_RE.fullmatch(name):
                 raise ValueError("malformed family")
         if not self.planes and not self.clarify:
             raise ValueError("empty planes requires clarify=true")
@@ -77,6 +77,10 @@ class SemanticRouteDecisionV3(BaseModel):
             raise ValueError("clarify_reason is set exactly when clarify")
         if len(set(self.reason_codes)) != len(self.reason_codes):
             raise ValueError("duplicate reason code")
+        if (self.clarify_reason == "WRITE_WITHOUT_TARGET"
+                and not self.write_requested):
+            # Revision 4 (W-7): a write without a target is a write.
+            raise ValueError("WRITE_WITHOUT_TARGET requires write_requested")
         return self
 
 

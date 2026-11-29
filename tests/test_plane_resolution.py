@@ -22,6 +22,7 @@ from retriva_gateway.core.routing.plane_resolution import (
     LOOP,
     RAG,
     TODAY,
+    WORKFLOW_NOT_RUN,
     WRITE_NOT_RECOGNIZED,
     PlaneHintConflict,
     effective_hint,
@@ -236,7 +237,8 @@ def test_v3_not_active_serves_today(mode):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("cls, kind, admission", [
-    (C.T1A, TODAY, "NONE"), (C.T2, TODAY, "NONE"), (C.T3, TODAY, "NONE"),
+    # Revision 4 (W-10): TODAY carries today's admission.
+    (C.T1A, TODAY, "FULL"), (C.T2, TODAY, "FULL"), (C.T3, TODAY, "NONE"),
     (C.T4, TODAY, "NONE"), (C.T1B_READ, LOOP, "READ_ARTIFACT"),
     (C.T1B_WORKFLOW, LOOP, "NON_DESTRUCTIVE"),
     (C.NON_TERMINAL, LOOP, "READ_ARTIFACT"),
@@ -447,3 +449,54 @@ def test_router_never_raises_admission(cls, path):
             if (not writes and r.kind == LOOP and path == "auto"
                     and cls is C.NON_TERMINAL):
                 assert r.admission == "PURE_READ"
+
+
+# ---------------------------------------------------------------------------
+# Revision 4 (W-1a, W-7, W-10)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("dec", [
+    d(("DATA",), write=False), d(("DATA", "KB"), write=False),
+    d(write=True), d((), clarify=True, reason="AMBIGUOUS_PLANE"),
+    d((), clarify=True, reason="WRITE_WITHOUT_TARGET", write=True),
+    d(("KB",), confidence=0.1), None])
+def test_t1b_workflow_keeps_full_unless_kb_or_out_of_scope(dec):
+    """W-1a: a faithful router may describe "Qualifica le aziende..." as a
+    DATA read with write_requested=false; that must not drop the
+    workflow tools."""
+    r = resolve_planes(v(C.T1B_WORKFLOW), path="auto", mode="active",
+                       decision=dec)
+    assert (r.kind, r.admission) == (TODAY, "FULL")
+
+
+@pytest.mark.parametrize("dec, kind", [
+    (d(("KB",), write=False), RAG),
+    (d(("KB",), write=True), RAG),
+    (d((), clarify=True, reason="OUT_OF_SCOPE"), CLARIFY_TEMPLATE),
+    (d((), clarify=True, reason="UNSUPPORTED_FORMAT"), CLARIFY_TEMPLATE),
+])
+def test_t1b_workflow_narrowed_only_with_the_closed_notice(dec, kind):
+    r = resolve_planes(v(C.T1B_WORKFLOW), path="auto", mode="active",
+                       decision=dec)
+    assert (r.kind, r.notice, r.admission) == (kind, WORKFLOW_NOT_RUN,
+                                               "NONE")
+
+
+def test_today_resolutions_carry_todays_admission():
+    """W-10: a TODAY resolution always carries what today grants."""
+    expected = {C.T1A: "FULL", C.T1B_WORKFLOW: "FULL", C.T2: "FULL",
+                C.T3: "NONE", C.T4: "NONE", C.T5: "NONE"}
+    for cls, admission in expected.items():
+        for mode in ("off", "active"):
+            r = resolve_planes(v(cls), path="auto", mode=mode, decision=None)
+            assert (r.kind, r.admission) == (TODAY, admission), (cls, mode)
+    r = resolve_planes(v(C.T1B_READ), path="auto", mode="off")
+    assert (r.kind, r.admission) == (TODAY, "FULL")
+
+
+def test_write_without_target_requires_write_requested():
+    """W-7: clarify=WRITE_WITHOUT_TARGET with write_requested=false is
+    rejected by the validator."""
+    from retriva_gateway.core.routing.schema_v3 import RouterV3Rejected
+    with pytest.raises(RouterV3Rejected):
+        d((), clarify=True, reason="WRITE_WITHOUT_TARGET", write=False)

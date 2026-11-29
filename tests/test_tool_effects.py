@@ -223,6 +223,16 @@ async def test_read_artifact_executes_session_artifact():
     assert result["error"]["code"] == "tool_not_allowed"
 
 
+def test_effective_admission_takes_the_narrower_level():
+    """Revision 4 (W-10): an explicit admission never widens the deprecated
+    read_only_only=True alias."""
+    assert loop_mod._effective_admission("FULL", True) is \
+        Admission.NON_DESTRUCTIVE
+    assert loop_mod._effective_admission("READ_ARTIFACT", True) is \
+        Admission.READ_ARTIFACT
+    assert loop_mod._effective_admission("FULL", False) is Admission.FULL
+
+
 def test_effective_admission_defaults_and_alias():
     assert loop_mod._effective_admission(None, False) is Admission.FULL
     assert loop_mod._effective_admission(None, True) is \

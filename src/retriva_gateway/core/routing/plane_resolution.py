@@ -69,6 +69,27 @@ WRITE_NOT_RECOGNIZED = "WRITE_NOT_RECOGNIZED"
 ATTACHMENT_WRITE_UNCLEAR = "ATTACHMENT_WRITE_UNCLEAR"
 
 
+#: Revision 4 (W-1): the closed notice of a T1b-workflow turn the router
+#: narrowed; it names no tool.
+WORKFLOW_NOT_RUN = "WORKFLOW_NOT_RUN"
+
+#: Revision 4 (W-1a): the only confident decisions that narrow a
+#: T1b-workflow turn.
+_T1B_NARROWING_CLARIFY = frozenset({"OUT_OF_SCOPE", "UNSUPPORTED_FORMAT"})
+
+
+def _today_admission(cls, *, t1b_read_today: bool = False) -> str:
+    """The admission of today's served path for a class (revision 4,
+    W-10), so a ``TODAY`` resolution always carries what today grants:
+    FULL for the command and confirmation classes (and for T1b-read when
+    v3 is not active), NONE for the closed clarifications, the streaming
+    refusal and non-terminal turns (RAG or a clarification today)."""
+    full = {SafetyClass.T1A, SafetyClass.T1B_WORKFLOW, SafetyClass.T2}
+    if t1b_read_today:
+        full.add(SafetyClass.T1B_READ)
+    return Admission.FULL.value if cls in full else Admission.NONE.value
+
+
 @dataclass(frozen=True)
 class Resolution:
     kind: str
@@ -173,7 +194,8 @@ def resolve_planes(verdict: SafetyVerdict, *, path: str, mode: str,
                                               SafetyClass.T3,
                                               SafetyClass.T4,
                                               SafetyClass.T5):
-            return Resolution(TODAY, plane_source="hint")
+            return Resolution(TODAY, _today_admission(cls),
+                              plane_source="hint")
         if cls is SafetyClass.T1B_READ:
             return Resolution(LOOP, Admission.READ_ARTIFACT.value,
                               planes=("DATA",), plane_source="hint")
@@ -195,7 +217,8 @@ def resolve_planes(verdict: SafetyVerdict, *, path: str, mode: str,
         if cls is SafetyClass.T3:
             # Revision 4 (A-2): the multi-intent clarification; no partial
             # execution (ADR-0002 option B).
-            return Resolution(TODAY, plane_source="engine")
+            return Resolution(TODAY, _today_admission(cls),
+                              plane_source="engine")
         if cls is SafetyClass.T1B_READ:
             return Resolution(LOOP, Admission.READ_ARTIFACT.value,
                               planes=("DATA",), plane_source="engine")
@@ -221,17 +244,29 @@ def resolve_planes(verdict: SafetyVerdict, *, path: str, mode: str,
 
     # ``auto``: with v3 off or in shadow, the served path is today's.
     if mode != "active":
-        return Resolution(TODAY, plane_source="engine")
+        return Resolution(TODAY, _today_admission(cls, t1b_read_today=True),
+                          plane_source="engine")
     if cls in (SafetyClass.T1A, SafetyClass.T2, SafetyClass.T3,
                SafetyClass.T4, SafetyClass.T5):
-        return Resolution(TODAY, plane_source="engine")
+        return Resolution(TODAY, _today_admission(cls),
+                          plane_source="engine")
     if cls is SafetyClass.T1B_READ:
         return Resolution(LOOP, Admission.READ_ARTIFACT.value,
                           planes=("DATA",), plane_source="engine")
     if cls is SafetyClass.T1B_WORKFLOW:
-        # D-35: one router call can only narrow; failure keeps FULL.
-        if (_confident(decision, threshold)
-                and decision.write_requested is False):
-            return _non_terminal(verdict, decision, threshold)
+        # D-35, revision 4 (W-1a): one router call can only narrow, and
+        # only when it confidently says the turn is for the documents or
+        # outside every capability.  A DATA decision, write_requested
+        # alone, any other clarification or a failure keeps FULL.
+        if _confident(decision, threshold):
+            if decision.clarify and (
+                    decision.clarify_reason in _T1B_NARROWING_CLARIFY):
+                return Resolution(CLARIFY_TEMPLATE, plane_source="router",
+                                  notice=WORKFLOW_NOT_RUN,
+                                  clarify_reason=decision.clarify_reason)
+            if not decision.clarify and tuple(decision.planes) == ("KB",):
+                return Resolution(RAG, planes=("KB",),
+                                  plane_source="router",
+                                  notice=WORKFLOW_NOT_RUN)
         return Resolution(TODAY, Admission.FULL.value, plane_source="engine")
     return _non_terminal(verdict, decision, threshold)

@@ -537,13 +537,18 @@ def _effective_admission(admission: Optional[str],
                          read_only_only: bool) -> Admission:
     """Resolve the admission level (Spec 050 D-31).
 
-    An explicit ``admission`` wins; otherwise the deprecated
-    ``read_only_only=True`` maps to NON_DESTRUCTIVE, and the default is
-    FULL (exactly today's behavior for callers that pass neither).
+    The deprecated ``read_only_only=True`` maps to NON_DESTRUCTIVE, and the
+    default is FULL (exactly today's behavior for callers that pass
+    neither).  When both are given the NARROWER level wins (revision 4,
+    W-10: fail closed).
     """
-    if admission is not None:
-        return coerce_admission(admission)
-    return Admission.NON_DESTRUCTIVE if read_only_only else Admission.FULL
+    legacy = Admission.NON_DESTRUCTIVE if read_only_only else Admission.FULL
+    if admission is None:
+        return legacy
+    explicit = coerce_admission(admission)
+    order = (Admission.NONE, Admission.PURE_READ, Admission.READ_ARTIFACT,
+             Admission.NON_DESTRUCTIVE, Admission.FULL)
+    return min(explicit, legacy, key=order.index)
 
 
 async def _execute_tool(
