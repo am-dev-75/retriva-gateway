@@ -292,9 +292,78 @@ Results:
 Open before Phase 2: OP-1 (owner validation of the 194 seed labels and
 of `write_exceptions.json`).
 
+## Phase 1R: Revision 4 fixes (focused third review)
+
+Source: `review-3-focused.md`; decisions D-36 (owner-accepted
+2026-11-29). Each fix is a focused commit; Gate 1 is re-run after them.
+
+- [ ] R.1 **W-2, W-3, W-9** (gateway): a detection-only
+      `workflow_intents` field on `DeterministicResult` (every
+      non-consequential intent matched in any clause); `safety_verdict`
+      classifies T1b-read only when all are in `T1B_READ_INTENTS`;
+      `ACP_EVIDENCE_ENRICHMENT_STATUS` → T1b-read; `COMPANY_IMPORT_REVIEW`
+      and `CAMPAIGN_AUDIENCE_REVIEW` → T1b-workflow; T1a/T1b require an
+      engine result. Tests: the eight W-2 messages in
+      `test_routing_safety.py` and `test_chat_forced_routing.py`, the
+      partition-coverage test over the engine intent enum, the
+      fallback-never-reached test, the Phase D route test.
+- [ ] R.2 **L-1…L-4, L-11, L-12, L-13** (Core): dedicated v3 executor,
+      lane slot held until the provider thread ends, cancel on timeout;
+      Bedrock `Config` per lane; v3 startup validation; flag-off
+      precedence; `fullmatch` for family names; required v3 response
+      fields, `tools` min 1, sorted-unique hints; a content-free v3
+      failure log line. Tests:
+      `test_v3_threads_past_budget_never_delay_v2_or_phase_d` (with a
+      Phase D body), the validation table, flag-off with and without the
+      header.
+- [ ] R.3 **L-5** (Core + gateway): `INTENT_CLASSIFIER_PLANE_V3_MAX_REQUEST_BYTES`
+      (65 536) on the v3 lane; gateway byte budget trimming KB-card
+      descriptions first. Test with a maximal catalog and accented text.
+- [ ] R.4 **L-6, L-7** (Core): KB cards and the message escaped inside
+      their own delimiters in prompt v3, KB cards framed as descriptive
+      data; **W-1(b)**: `write_requested` covers every workflow
+      operation; **A-4**: `attachment_referenced` covers derived session
+      artifacts and pointing plurals. Re-pin the v3 prompt digest; v2
+      digest unchanged.
+- [ ] R.5 **A-1, A-2, A-6, A-8, A-10, A-11** (gateway): clause-level
+      negated/hypothetical/quoted flags exported by the engine; the
+      attachment veto covers every class and negated D-31 write verbs;
+      T3 → clarification and T1b-read → `READ_ARTIFACT` with no router
+      call on the attachment path; narrowing resolves with the plain-turn
+      verdict and keeps its `plane_source`; `vetoed` in the seed snapshot;
+      docstring and invariant test cover the attachment exception.
+- [ ] R.6 **A-3** (eval): `replay.py` selects gate (iii) cases by
+      `safety_tags`, reports tag/verdict mismatches; attachment-session
+      copies of the negated and hypothetical cases join the seed as
+      `PROPOSED_AWAITING_OWNER_VALIDATION`.
+- [ ] R.7 **W-1(a), W-7, W-10** (gateway): T1b-workflow narrowed only on
+      a confident `planes=["KB"]` or `clarify` with `OUT_OF_SCOPE` /
+      `UNSUPPORTED_FORMAT`, with the closed notice `WORKFLOW_NOT_RUN`;
+      `clarify` with `WRITE_WITHOUT_TARGET` and `write_requested=false`
+      rejected by the validator; `_effective_admission` takes the
+      narrower level; `TODAY` carries a uniform admission.
+- [ ] R.8 **W-4** (gateway): the four tools `destructive=True`; pins
+      and the reachability table updated.
+- [ ] R.9 **W-6** (gateway): `plane_hint=kb` serves T1b-read and
+      T1b-workflow through RAG.
+- [ ] R.10 Gate 1 re-run (engine baseline, gateway and Core suites),
+      evidence recorded here as a separate commit.
+
+Folded into Phase 2 (tracked in the tasks below as they are wired):
+A-5 (explicit served kinds; wiring test), A-7 (attachment branch runs
+the pipeline with the routing context; a claimed confirmation gives T2,
+`FULL`, zero router calls), A-9 (`ATTACHMENT_NOT_USED_FOR_KB` notice),
+A-12 (monitor the attachment rejection category in shadow), W-5 (the
+forced path delegates to `resolve_planes(path="data")`, with an
+equivalence test over the seed), W-8 (the §7.4 ERP-batch check or the
+`gap-company-import-batch-read` tag; the reachability table by intent),
+L-8 (no KB id as a card name; neutral name or skip), L-9 (bounded LRU KB
+card cache with a negative TTL), L-10 (`kb_cards: null` when the
+registry is unavailable).
+
 ## Phase 2: Gateway wiring behind flags
 
-Entry: Gate 1 passed.
+Entry: Gate 1 passed (re-run after Phase 1R).
 
 - [ ] 2.1 `src/retriva_gateway/config.py`: the six settings (spec
       §13.1, including `AGENT_KB_TOOL_TIMEOUT_SECONDS`) and

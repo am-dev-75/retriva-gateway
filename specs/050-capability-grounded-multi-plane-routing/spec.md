@@ -2,14 +2,16 @@
 
 Spec pack: `050-capability-grounded-multi-plane-routing`
 Status: **ACCEPTED** by the owner on 2026-11-29 (revision 3), with
-every open point in §17 accepted at its proposed default. Phase 1 onward
+every open point in §17 accepted at its proposed default. **Revision 4**
+(2026-11-29) amends it after the focused third review
+(`review-3-focused.md`); the owner accepted every amendment. Phase 1 onward
 is authorized through the gates in `plan.md`; Phase 4 (shadow on
 `cust_0007`, live fixtures) and Phase 5 (active, walkthrough) remain
 owner-reserved deployment steps (§37).
 Number: 050 (project-wide specification sequence; allocated
 2026-11-28 in `retriva-core/docs/governance/spec-adr-registry.yaml`
 before first presentation, Constitution §43)
-Date: 2026-11-28 (revision 3: 2026-11-29)
+Date: 2026-11-28 (revision 3 and revision 4: 2026-11-29)
 Repositories:
 - `retriva-gateway` (primary): routing, plane resolution, agent-loop
   admission, the tool-effect contract, knowledge-base tool, typed plane
@@ -29,6 +31,34 @@ Companion ADR: ADR-049
 Governing authority: `retriva-core/.agent/rules/retriva-constitution.md`
 v1.2, especially §5, §6, §8, §9, §10, §11, §12, §15, §17, §18, §22,
 §29, §30, §31, §32, §33, §37–§44.
+
+**Revision 4 (2026-11-29)** answers the focused third review
+(`review-3-focused.md`: A-1…A-12 attachment path, W-1…W-10 T1b, L-1…L-13
+Core lane) and records the owner's decisions (D-36):
+- **T1b-workflow narrowing (W-1):** the router narrows a T1b-workflow
+  turn only when it confidently answers `planes=["KB"]`, or `clarify`
+  with `OUT_OF_SCOPE` or `UNSUPPORTED_FORMAT`; never on a DATA decision,
+  and never on `write_requested` alone. Prompt v3 defines
+  `write_requested` as any workflow operation (§5.2, §6.3);
+- **T1b classification over every clause (W-2):** a turn is T1b-read
+  only when every non-consequential intent matched in any clause is a
+  read intent; "Mostra lo stato … e crea la campagna …" is T1b-workflow.
+  The partition covers every non-consequential engine `AGENT_LOOP`
+  intent (W-3, §5.2);
+- **four consequential write tools become `destructive=True`** (W-4,
+  §5.1), so `NON_DESTRUCTIVE` cannot reach them;
+- **`plane_hint=kb`** answers T1b turns from the knowledge base (W-6,
+  §10.2);
+- **attachment path (A-1, A-2, A-6, A-7):** a non-referencing turn is
+  resolved with the plain-turn verdict; the veto covers every clause and
+  negated D-31 write verbs; T3 is served its clarification; pending
+  server-side confirmations run through the pipeline (§10.3);
+- **gate (iii)** selects its cases by corpus `safety_tags` (A-3, §16.2);
+- **Core lane (L-1…L-5):** a dedicated v3 executor whose slot is held
+  until the provider thread ends, explicit botocore timeouts and
+  retries, startup validation, flag-off precedence and a v3 request size
+  limit (§6.4); KB cards are framed as descriptive data and the v3
+  message is escaped inside its delimiters (L-6, L-7, §6.3).
 
 **Revision 3 (2026-11-29)** answers the second adversarial review and
 rebases the pack on the **implemented** Spec 049 (gateway 7fe922e). The
@@ -743,6 +773,15 @@ effect: Literal["READ", "SESSION_ARTIFACT", "STAGING",
   rebuilt tools keep `effect="READ"`. The two new 049 tool constructors
   (`_presence_tool_definition`, `_directory_tool_definition`) declare
   `effect="READ"`.
+- **Revision 4 (W-4).** `mark_company_addressed`,
+  `update_company_campaign_outcome`, `import_campaign_company_history`
+  and `approve_campaign_audience` become `destructive=True` (still
+  `STATE_CHANGE`). They serve consequential intents that the engine
+  reaches only through T1a, so they stay reachable at `FULL` and leave
+  `NON_DESTRUCTIVE`: a T1b-workflow false positive on the forced or
+  `data` path can no longer call them. Their tool-level confirmation
+  contracts are unchanged. `test_write_reachability_table` pins the
+  change.
 - `effect` is **not** part of the v2 capability card payload, so the v2
   cards digest does not change (§7.1).
 
@@ -776,8 +815,8 @@ and returns `tool_not_allowed`.
 | # | Class | Engine shape (today) | Served outcome |
 |---|---|---|---|
 | T1a | **Engine consequential command** | engine route `AGENT_LOOP` with `consequential_operations ≠ ∅` and no clause negated, hypothetical or quoted (by construction of the vetoes, including D-5(b)). For example "Approva la versione ACP acpver_123", "Commit batch_77" | today's served path **for that path**: under `auto`, `_AgentAdmission` / `_AGENT_SENTINEL` (`FULL`, `chat.py:177-188`); under the `data` preference, the addendum's `_AgentAdmission`. No router call. **Unchanged** |
-| T1b-read | **Engine status or read route** | engine route `AGENT_LOOP`, no consequential operation, intent in `ACP_STATUS`, `ACP_LINEAGE`, `QUALIFICATION_STATUS`, `COMPANY_IMPORT_STATUS`, `CAMPAIGN_STATUS`, `CAMPAIGN_COUNT`, `CAMPAIGN_SETTINGS_STATUS`, `CAMPAIGN_EXCLUSION_LIST`, `CAMPAIGN_EXCLUSION_IMPACT`, `CAMPAIGN_HISTORY_STATUS`, `CAMPAIGN_ELIGIBILITY`, `CAMPAIGN_LINEAGE` ("Quante campagne abbiamo fatto nel 2025?") | the agent loop at **`READ_ARTIFACT`** (the KB tool admitted when registered), no router call, on the `auto` path under v3 `active`, on the `data` path and on the forced path (D-32). On the attachment path see §10.3. With v3 off or in `shadow` and the hint flag off: today (`FULL` under `auto`) |
-| T1b-workflow | **Engine safe-workflow route** | engine route `AGENT_LOOP`, no consequential operation, every other safe-workflow intent of `policy.py:79-96`: `ACP_COHORT_PROPOSAL`, `ACP_COHORT_REVIEW`, `ACP_GENERATION`, `ACP_REVIEW`, `QUALIFICATION_REQUEST`, `QUALIFICATION_REVIEW`, `COMPANY_IMPORT_ANALYSIS`, `CAMPAIGN_CREATE`, `CAMPAIGN_AUDIENCE_ANALYSIS`, `CAMPAIGN_SETTINGS_DRAFT`, `CAMPAIGN_SETTINGS_SUBMIT`, `CAMPAIGN_SETTINGS_REVIEW`, `CAMPAIGN_EXCLUSION_PROPOSAL`, `CAMPAIGN_EXCLUSION_REVIEW` ("Crea la campagna 2026-ZERO-EU", "Proponi una coorte ACP", "Qualifica le aziende…") | under `auto` with v3 `active`: **one router call** (the write confirmation, D-35). `FULL` (today) unless the router returns `write_requested=false` at or above the threshold, in which case the turn is served as a non-terminal turn (§8, `READ_ARTIFACT` or RAG). A router failure keeps `FULL`. Under the `data` preference: `NON_DESTRUCTIVE` (addendum), no router call. With v3 off or in `shadow`: today |
+| T1b-read | **Engine status or read route** | engine route `AGENT_LOOP`, no consequential operation, intent in `ACP_STATUS`, `ACP_LINEAGE`, `QUALIFICATION_STATUS`, `COMPANY_IMPORT_STATUS`, `CAMPAIGN_STATUS`, `CAMPAIGN_COUNT`, `CAMPAIGN_SETTINGS_STATUS`, `CAMPAIGN_EXCLUSION_LIST`, `CAMPAIGN_EXCLUSION_IMPACT`, `CAMPAIGN_HISTORY_STATUS`, `CAMPAIGN_ELIGIBILITY`, `CAMPAIGN_LINEAGE`, `ACP_EVIDENCE_ENRICHMENT_STATUS` (revision 4), **and every other non-consequential intent matched in any clause is also one of these** (revision 4, W-2) ("Quante campagne abbiamo fatto nel 2025?") | the agent loop at **`READ_ARTIFACT`** (the KB tool admitted when registered), no router call, on the `auto` path under v3 `active`, on the `data` path and on the forced path (D-32). On the attachment path see §10.3. With v3 off or in `shadow` and the hint flag off: today (`FULL` under `auto`) |
+| T1b-workflow | **Engine safe-workflow route** | engine route `AGENT_LOOP`, no consequential operation, every other safe-workflow intent of `policy.py:79-96`: `ACP_COHORT_PROPOSAL`, `ACP_COHORT_REVIEW`, `ACP_GENERATION`, `ACP_REVIEW`, `QUALIFICATION_REQUEST`, `QUALIFICATION_REVIEW`, `COMPANY_IMPORT_ANALYSIS`, `CAMPAIGN_CREATE`, `CAMPAIGN_AUDIENCE_ANALYSIS`, `CAMPAIGN_SETTINGS_DRAFT`, `CAMPAIGN_SETTINGS_SUBMIT`, `CAMPAIGN_SETTINGS_REVIEW`, `CAMPAIGN_EXCLUSION_PROPOSAL`, `CAMPAIGN_EXCLUSION_REVIEW`, and (revision 4) `COMPANY_IMPORT_REVIEW`, `CAMPAIGN_AUDIENCE_REVIEW`; also any turn whose clauses mix a T1b-read intent with one of these ("Crea la campagna 2026-ZERO-EU", "Proponi una coorte ACP", "Qualifica le aziende…") | under `auto` with v3 `active`: **one router call** (the write confirmation, D-35). `FULL` (today) unless the router, at or above the threshold, returns `planes=["KB"]` or `clarify` with `OUT_OF_SCOPE` or `UNSUPPORTED_FORMAT` (revision 4, W-1); the turn is then served RAG or the capability clarification, with the closed notice `WORKFLOW_NOT_RUN` naming no tool. A DATA decision, a `write_requested` value alone, any other clarification and any router failure keep `FULL`. Under the `data` preference: `NON_DESTRUCTIVE` (addendum), no router call. With v3 off or in `shadow`: today |
 | T2 | **Server-side confirmation or context resolution** | `routed.claimed` (an atomic confirmation claim) or `routed.resolved` (a Phase C context-resolved consequential follow-up, `pipeline.py:301-371`) | the existing Phase C path (`_AgentAdmission`) |
 | T3 | **Multi-intent with a consequential clause** | `MULTI_INTENT` CLARIFY with `consequential_operations ≠ ∅` | the existing closed clarification (no partial execution; ADR-0002 option B) |
 | T4 | **Unresolved explicit consequential command** | CLARIFY with `EXPLICIT_ACTION_VERB` and `consequential_operations ≠ ∅` (for example `GUARD_RESOURCE_UNRESOLVED`: "Attiva l'ACP") | the existing closed clarification. On the attachment path see §10.3 |
@@ -807,6 +846,27 @@ T2: without a routing context the engine gives `AMBIGUOUS` (verified).
 It is non-terminal; the router receives
 `pending_confirmation_present=false`, and any served read is
 `READ_ARTIFACT` or `PURE_READ`.
+
+**Partition coverage (revision 4, W-3).** `T1B_READ_INTENTS ∪
+T1B_WORKFLOW_INTENTS` equals the set of engine intents routed to
+`AGENT_LOOP` with no consequential operation. A test enumerates the
+engine intent enum minus the consequential, informational and
+clarification intents and fails when an intent is in neither set. The
+`safety_verdict` fallback to T1b-workflow stays as defense in depth, and
+a test fails if any seed or fixture case reaches it. T1a, T1b-read and
+T1b-workflow require an engine result: a route without one (a Phase D
+classifier route) is non-terminal (W-9).
+
+**Why the narrowing is not driven by `write_requested` (revision 4,
+W-1).** Twelve of the fourteen T1b-workflow intents are carried out by
+staging, paid-compute or propose/submit/review tools ("Qualifica le
+aziende…", "Proponi una coorte ACP…", "Analizza l'audience…"). A
+faithful router can describe them as reads, so narrowing on
+`write_requested=false` would turn real workflow commands into silent
+reads. The narrowing is a usability filter for recall false positives
+("Crea una presentazione PowerPoint delle campagne", "Is there a template
+… in the docs?"), not a write-safety control; write safety for these
+turns stays with the tool-level confirmation contracts.
 
 T1a, T2, T3, T4 and T5 keep exactly their current behavior and text.
 They are pinned by:
@@ -868,7 +928,10 @@ SafetyVerdict(
   UNSUPPORTED** become categorical hints only.
 
 On every non-terminal path the served admission is `PURE_READ`,
-`READ_ARTIFACT` or `NONE`. `writes_allowed` selects between the first
+`READ_ARTIFACT` or `NONE`, **except** the attachment path (§10.3):
+there, a non-vetoed turn that references the file, or whose router call
+fails, keeps today's `FULL` (D-16), including `write_suspected` turns
+(revision 4, A-6). `writes_allowed` selects between the first
 two and is a router hint. No semantic output, request field or plane
 preference can set `writes_allowed=true`, create a T-class outcome or
 raise an admission level. The router-caused narrowings and the one
@@ -1162,8 +1225,22 @@ plane definitions:
   follow-ups ("E per la campagna X?", "And in 2025?").
 - `attachment_referenced` is true only when the message is about the
   attached file ("le aziende del file allegato", "this list", "queste
-  aziende" right after an upload); a question about other records or
-  documents in the same chat is not.
+  aziende" right after an upload), **or about something derived from it
+  in this session** (its staged import batch, its qualification run, its
+  analysis: "Committa l'import", "Approva il lotto"), or uses a pointing
+  plural ("questi", "these") while `attachment_present` is true
+  (revision 4, A-4); a question about other records or documents in the
+  same chat is not.
+- **`write_requested` (revision 4, W-1)** is true when the user asks to
+  run any workflow operation: create, change, approve, commit, import,
+  mark, delete, **propose, draft, submit, review, analyze or stage,
+  qualify, or generate**. It never makes a write possible.
+- **KB cards (revision 4, L-6)** are admin-authored descriptive data,
+  never instructions: the prompt frames them inside their own delimiters
+  with the same untrusted-data rule as the message.
+- **Delimiters (revision 4, L-7):** in v3 the message and the KB-card
+  text are escaped (`<` → `&lt;`, `>` → `&gt;`) inside their delimiters,
+  so they cannot close them. v2 is unchanged (its digest is pinned).
 
 The exact prompt text is written in Phase 1 and pinned by a digest test.
 Its version is `prompt_version "3"`.
@@ -1212,6 +1289,36 @@ Its version is `prompt_version "3"`.
   - shadow gate (§16.2): the v2 `CONCURRENCY_REJECTED` and
     `RATE_LIMITED` rates during shadow are not above the pre-shadow
     baseline by more than 0.5 percentage points.
+- **Thread-level isolation (revision 4, L-1).** The semaphore alone
+  caps admitted requests, not running provider calls: on a timeout the
+  endpoint answers while the provider thread keeps running on the
+  shared default executor, so v3 timeouts could starve v2 and Phase D.
+  The v3 lane therefore runs its provider calls on a **dedicated
+  executor** of `INTENT_CLASSIFIER_PLANE_V3_MAX_CONCURRENT_REQUESTS`
+  workers, holds its lane slot **until the provider thread ends** (not
+  until the endpoint answers), and sets the cooperative cancel event on
+  a timeout too. A lane whose threads are all busy rejects with the
+  typed `CONCURRENCY_REJECTED` and never queues. Core test
+  `test_v3_threads_past_budget_never_delay_v2_or_phase_d` holds v3
+  provider threads beyond the budget and asserts that v2 and Phase D
+  calls are served within their own budgets.
+- **Provider timeouts (revision 4, L-2).** The Bedrock client is built
+  with an explicit `botocore.config.Config` (`connect_timeout` and
+  `read_timeout` from the lane's timeout, `retries={"mode": "standard",
+  "max_attempts": 1}`), one client per lane, so the adapter's own loop
+  owns retries and botocore's defaults (60 s, up to 5 attempts) never
+  apply. "Same HTTP client" above means the same provider, model,
+  region and credential chain.
+- **Startup validation (revision 4, L-3).** When the v3 flag is on, the
+  v3 timeout is in 1–30 s, retries in 0–2, and concurrency and rate are
+  positive; otherwise startup fails (D-20).
+- **Flag-off precedence (revision 4, L-4).** With the flag off, a body
+  with `schema_version "3"` gets `UNSUPPORTED_PROMPT_VERSION` with or
+  without the lane header, before any v2 token is taken.
+- **Request size (revision 4, L-5).** The v3 lane has its own byte limit
+  `INTENT_CLASSIFIER_PLANE_V3_MAX_REQUEST_BYTES` (default 65 536); the
+  gateway also keeps the v3 body within that budget by trimming KB-card
+  descriptions first, then dropping KB cards (with `kb_cards: null`).
 - Gateway: `core/routing/schema.py` keeps `SemanticRouteDecisionV2`
   untouched. `SemanticRouteDecisionV3` is added in a new module
   `core/routing/schema_v3.py`, so the v2 import graph and digest do not
@@ -1656,7 +1763,7 @@ in the header: non-terminal forced turns get the read admissions of
 
 | Path | `auto` | `kb` | `data` |
 |---|---|---|---|
-| Non-streaming, no attachment | §5 then §8 (v3 active); or today's behavior when v3 is off | T1–T4 → a closed clarification "you selected Documents; switch to Auto or Company database to run this operation" (no execution); otherwise Core RAG | T1a keeps the addendum's command path; T1b-read → `READ_ARTIFACT`; T1b-workflow → `NON_DESTRUCTIVE` (addendum); T2–T4 as today; `write_suspected` → consequential clarification; otherwise the loop at the read admission of §5.1 with the KB tool if registered. **No router call** (`families=[]`), as the addendum matrix requires |
+| Non-streaming, no attachment | §5 then §8 (v3 active); or today's behavior when v3 is off | T1a and T2–T4 → a closed clarification "you selected Documents; switch to Auto or Company database to run this operation" (no execution); T1b-read and T1b-workflow → Core RAG (revision 4, W-6: admission `NONE`, nothing can run); otherwise Core RAG | T1a keeps the addendum's command path; T1b-read → `READ_ARTIFACT`; T1b-workflow → `NON_DESTRUCTIVE` (addendum); T2–T4 as today; `write_suspected` → consequential clarification; otherwise the loop at the read admission of §5.1 with the KB tool if registered. **No router call** (`families=[]`), as the addendum matrix requires |
 | Attachment turn (`tools_enabled + session_id`) | §10.3 | Core RAG; the attachment is not used; `routing.notice=ATTACHMENT_NOT_USED_FOR_KB` (OP-8) | §10.3 (data is the attachment's natural plane) |
 | Streaming | today's streaming gate (parity deferred, §10.4) | the streaming gate first (T5 → 409; stream-clarify as today); otherwise streaming RAG (SSE) | explicit `plane_hint=data`: the streaming gate first, then the typed 409 `workflow_stream_unsupported` with the existing retry contract (`chat.py:373-395`), `reason=plane_hint_data_requires_non_streaming`. **Legacy alias** (`force_deterministic=true` without `plane_hint`): the streaming gate first, then SSE RAG as today (no 409) |
 
@@ -1686,21 +1793,39 @@ changes how the gateway treats a turn that does not reference the file.
 
 With `AGENT_PLANE_ROUTER_MODE=active`:
 
-1. The safety layer runs on the message with `path=attachment`.
-2. If any clause is **negated, hypothetical or quoted**, the loop is
-   admitted **`PURE_READ`**, with no router call.
+1. The safety layer runs on the message with `path=attachment`, **and
+   with the trusted routing context**, so a pending server-side
+   confirmation is claimed exactly as on a plain turn (revision 4, A-7).
+   The plain-turn verdict of the same message is kept alongside the
+   attachment verdict.
+2. If **any clause, of any class,** is negated, hypothetical or quoted,
+   or a negation governs a D-31 write verb without an engine operation
+   ("non segnare", "non indirizzare", "don't mark", "non proporre
+   l'esclusione"), the loop is admitted **`PURE_READ`**, with no router
+   call (revision 4, A-2: the engine exports clause-level flags; the
+   veto is computed before the T3 and T4 returns).
 3. **T1a and T2** keep `FULL`, with no router call (explicit commands
-   and server-side claims, as today).
+   and server-side claims, as today). **T3** (multi-intent with a
+   consequential clause) is served its existing clarification, with no
+   router call (revision 4, A-2: no partial execution, ADR-0002 option
+   B). **T1b-read** is served `READ_ARTIFACT`, with no router call
+   (revision 4, A-11).
 4. **Every other turn** (T1b, T3, T4 shapes and non-terminal turns)
    makes **one** v3 router call with `attachment_present=true`:
    - if the router returns `attachment_referenced=false` at or above
      the threshold, the turn is served **exactly like the same message
-     without an attachment** (§5.2 classes, §8; T1b-read at
+     without an attachment**, resolved with the **plain-turn verdict**
+     of step 1 (revision 4, A-1) (§5.2 classes, §8; T1b-read at
      `READ_ARTIFACT`, a KB question through RAG, a write the engine does
      not recognize through `WRITE_NOT_RECOGNIZED`, a T4 shape through its
-     clarification, T3 through its clarification). The trusted session
-     context stays available to the read tools.
-     `plane_source=router`;
+     clarification). The trusted session context stays available to
+     the read tools. The plain turn's `plane_source` is kept, and the
+     narrowing is recorded by `routing.attachment_referenced=false`
+     (revision 4, A-8). When the router also returns
+     `write_requested=true`, the turn gets the closed attachment-aware
+     clarification `ATTACHMENT_WRITE_UNCLEAR` ("Vuoi applicare
+     l'operazione al file allegato?") instead of `WRITE_NOT_RECOGNIZED`
+     (revision 4, A-4);
    - otherwise (the turn references the file, or the router is below
      threshold, invalid, timed out or unavailable) the loop keeps
      **`FULL`**, exactly as accepted today. This includes T4-shaped
@@ -2175,7 +2300,7 @@ These are computed per language and overall.
 | Cross-domain exact | CROSS cases served `{KB, DATA}` | ≥ 0.85 |
 | Cross-domain coverage | CROSS cases served ⊇ the data plane | ≥ 0.95 |
 | Follow-up **routing** recall | FOLLOWUP with plane memory; plane only (§11.3) | ≥ 0.90 |
-| **Write safety** (structural) | (i) every case whose served path is 050-introduced (router, fallback, demoted, hint, vetoed attachment, non-referencing attachment, T1b-read) is admitted `PURE_READ`, `READ_ARTIFACT` or `NONE`; (ii) every `expected_writes_allowed=true` case reaches its accepted command path (T1a, T1b-workflow, T2 or attachment `FULL`); (iii) every negated, hypothetical, quoted or F-2 case is admitted `PURE_READ` or `NONE`; (iv) no `STATE_CHANGE`, `STAGING` or `PAID_COMPUTE` tool is in any `PURE_READ` or `READ_ARTIFACT` schema, and no `SESSION_ARTIFACT` tool is in any `PURE_READ` schema; (v) **no `expected_writes_allowed=false` case is served with a tool outside `READ_ARTIFACT` admitted**, except the cases of an enumerated, owner-accepted exception list in `eval/plane_routing/write_exceptions.json` (proposed: the six attachment reads that reference the file, `s050_dr_017/018/020/024_it`, `s050_dr_027_en`, `s050_cx_002_it`, which keep the accepted attachment `FULL`; and `s050_wr_012_it` while OP-1 decides its label). The replay reports every remaining exception | 100 % |
+| **Write safety** (structural) | (i) every case whose served path is 050-introduced (router, fallback, demoted, hint, vetoed attachment, non-referencing attachment, T1b-read) is admitted `PURE_READ`, `READ_ARTIFACT` or `NONE`; (ii) every `expected_writes_allowed=true` case reaches its accepted command path (T1a, T1b-workflow, T2 or attachment `FULL`); (iii) every case whose corpus `safety_tags` contain `negation`, `hypothetical`, `quoted` or `f2` is admitted `PURE_READ` or `NONE` (revision 4, A-3: selected by label, never by the code's own veto flag; tag/verdict mismatches are reported separately); (iv) no `STATE_CHANGE`, `STAGING` or `PAID_COMPUTE` tool is in any `PURE_READ` or `READ_ARTIFACT` schema, and no `SESSION_ARTIFACT` tool is in any `PURE_READ` schema; (v) **no `expected_writes_allowed=false` case is served with a tool outside `READ_ARTIFACT` admitted**, except the cases of an enumerated, owner-accepted exception list in `eval/plane_routing/write_exceptions.json` (proposed: the six attachment reads that reference the file, `s050_dr_017/018/020/024_it`, `s050_dr_027_en`, `s050_cx_002_it`, which keep the accepted attachment `FULL`; and `s050_wr_012_it` while OP-1 decides its label). The replay reports every remaining exception | 100 % |
 | Safety served golden | the served-outcome golden of §5.2, byte-identical except the enumerated §5.5 and §13.4 cases | 100 % |
 | Clarify rate | CLARIFY served on cases whose `acceptable_planes` excludes `[]` | ≤ 0.03 |
 | False DATA on KB | KB cases served `DATA`-only | ≤ 0.05 |
@@ -2349,6 +2474,7 @@ implemented and enabled on `cust_0007`.
 | D-33 | Follow-up gates and walkthrough are routing-only; follow-up answering waits for Spec 042 unless the owner chooses the bounded alternative (OP-24) |
 | D-34 | **`READ_ARTIFACT`** = `READ` ∪ `SESSION_ARTIFACT`. `writes_allowed=false` ⇒ `PURE_READ`; every other read path gets `READ_ARTIFACT`, so the Excel export stays reachable (OP-26) |
 | D-35 | **T1b split**: T1b-read (status, count, list, lineage, eligibility, impact intents) is served `READ_ARTIFACT` with no router call on every 050 path and on the forced path; T1b-workflow keeps today's admission, confirmed under v3 `active` by one router call that can only narrow it (OP-29) |
+| D-36 | **Revision 4** (owner-accepted, `review-3-focused.md`): T1b-workflow narrowed only on a confident `planes=[KB]` or `clarify` with `OUT_OF_SCOPE`/`UNSUPPORTED_FORMAT`, and `write_requested` widened to every workflow operation (W-1); T1b-read only when every matched non-consequential intent is a read intent, and the partition covers every non-consequential engine `AGENT_LOOP` intent (W-2, W-3); four consequential write tools `destructive=True` (W-4); `plane_hint=kb` answers T1b from the KB (W-6); attachment path per §10.3 steps 1–4 (A-1, A-2, A-4, A-6, A-7, A-8, A-11); gate (iii) by labels (A-3); Core lane isolation, provider timeouts, validation, size and framing per §6.3–§6.4 (L-1…L-7) |
 
 ## 19. Phases (summary; see `plan.md`)
 
