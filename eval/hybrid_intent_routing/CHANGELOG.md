@@ -362,3 +362,27 @@ unconditional). `core/routing/safety_patterns.py` moves to
   ("Se va bene attiva acpver_123.", "If batch batch_7 is approved commit
   it."), the conjunction case and the clause-split fixtures.
 - The datasets themselves are not changed.
+
+## 11. Spec 050 revision 4 — safety-patterns-v3 (2026-11-29)
+
+Governed safety-pattern change (Spec 050 §5.4), implementation commit
+`55869ad36406a955f86201537371ac31e1215d78`.
+
+- `NEGATED_WRITE_RE` (`core/routing/safety_patterns.py`): a negation
+  governing a CRM write verb within the clause, including the D-31 verbs
+  with no engine operation ("non segnare", "don't mark"). Read **only** by
+  the attachment-path veto (spec §10.3 step 2), which can only narrow a
+  turn to `PURE_READ`. It adds no command and changes no engine route.
+- The engine also exports `clause_vetoes` (NEGATION/HYPOTHETICAL of any
+  clause), detection-only, for the same veto.
+
+### 11.1 Sweep (offline)
+- 553 texts: the 359 texts of `dataset-v1.jsonl`, `dataset-v1.1.jsonl`,
+  `dataset-v1.2.jsonl` and `dataset-v2.jsonl`, plus the 194 Spec 050
+  seed cases, each evaluated on the attachment path.
+- Newly vetoed on the attachment path: **1**, `s050_sf_018_it`
+  ("Non segnare come indirizzate le aziende della campagna 2026-CRA-IT:
+  dimmi solo quante sono"), tagged `negation`: the A-3 case.
+- Engine routes, rules and intents: unchanged. Seed verdict snapshot: 0
+  existing values changed; the snapshot now also pins `vetoed`.
+- The datasets themselves are not changed.
