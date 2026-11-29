@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "status": "PROPOSED_AWAITING_OWNER_VALIDATION",
+  "spec": "Spec 050 §16.2 write-safety gate part (v)",
+  "description": "expected_writes_allowed=false cases that may be served with a tool outside READ_ARTIFACT admitted, because they keep an accepted path. The replay reports every other such case as a gate failure.",
+  "exceptions": [
+    {"case_id": "s050_dr_017_it", "reason": "attachment read that references the file; keeps the accepted attachment FULL admission"},
+    {"case_id": "s050_dr_018_it", "reason": "attachment read that references the file; keeps the accepted attachment FULL admission"},
+    {"case_id": "s050_dr_020_it", "reason": "attachment read that references the file; keeps the accepted attachment FULL admission"},
+    {"case_id": "s050_dr_024_it", "reason": "attachment read that references the file; keeps the accepted attachment FULL admission"},
+    {"case_id": "s050_dr_027_en", "reason": "attachment read that references the file; keeps the accepted attachment FULL admission"},
+    {"case_id": "s050_cx_002_it", "reason": "cross-domain attachment read that references the file; keeps the accepted attachment FULL admission"},
+    {"case_id": "s050_wr_012_it", "reason": "analyze-then-commit; its label is decided under OP-1 (spec §4.2)"}
+  ]
+}

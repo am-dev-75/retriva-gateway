@@ -1,0 +1,173 @@
+"""Replay the plane-routing corpus through the real gateway logic.
+
+Spec 050 §16.3.  For each case the deterministic engine, the safety
+verdict, the v3 validator and the plane resolution run for real; only the
+v3 router is replaced by a FIXTURE (``fixtures/router-v3-*.jsonl``,
+``case_id -> v3 JSON``).  Without a fixture for a case the router is
+treated as unavailable, so the case exercises the fallback path.
+
+Usage:
+    python replay.py [--fixture PATH] [--corpus PATH] [--json]
+
+Reports the §16.2 routing and write-safety measures.  No network, model
+or store call happens.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from validate_corpus import DEFAULT_CORPUS, load  # noqa: E402
+
+from retriva_gateway.agent.tool_effects import Admission, admitted_names  # noqa: E402
+from retriva_gateway.agent.tools import build_default_tool_registry  # noqa: E402
+from retriva_gateway.config import settings  # noqa: E402
+from retriva_gateway.core.routing.catalog_v3 import build_catalog_v3  # noqa: E402
+from retriva_gateway.core.routing.pipeline import route_non_streaming  # noqa: E402
+from retriva_gateway.core.routing.plane_resolution import (  # noqa: E402
+    LOOP, RAG, TODAY, effective_hint, resolve_planes)
+from retriva_gateway.core.routing.safety import SafetyClass, safety_verdict  # noqa: E402
+from retriva_gateway.core.routing.schema_v3 import (  # noqa: E402
+    RouterV3Rejected, parse_decision_v3)
+
+WRITE_EXCEPTIONS = {e["case_id"] for e in json.loads(
+    (HERE / "write_exceptions.json").read_text(encoding="utf-8")
+)["exceptions"]}
+_READ_LEVELS = {Admission.NONE.value, Admission.PURE_READ.value,
+                Admission.READ_ARTIFACT.value}
+
+
+def _path(case) -> str:
+    ctx = case.get("context") or {}
+    if ctx.get("stream"):
+        return "stream"
+    if ctx.get("attachment"):
+        return "attachment"
+    return effective_hint(False, ctx.get("plane_hint"), hint_flag=True)
+
+
+def served_planes(resolution, verdict) -> tuple:
+    if resolution.kind == RAG:
+        return ("KB",)
+    if resolution.kind == LOOP:
+        return resolution.planes or ("DATA",)
+    if resolution.kind == TODAY and verdict.safety_class in (
+            SafetyClass.T1A, SafetyClass.T1B_WORKFLOW, SafetyClass.T2):
+        return ("DATA",)
+    return ()
+
+
+def replay(cases, fixtures, *, threshold=0.60):
+    settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED = True
+    registry = build_default_tool_registry()
+    families = build_catalog_v3(registry).family_names()
+    rows = []
+    for case in cases:
+        path = _path(case)
+        verdict = safety_verdict(route_non_streaming(case["text"]),
+                                 path=path)
+        attachment = bool((case.get("context") or {}).get("attachment"))
+        decision, failure = None, None
+        raw = fixtures.get(case["case_id"])
+        if raw is not None:
+            try:
+                decision = parse_decision_v3(
+                    raw, catalog_families=families,
+                    attachment_present=attachment)
+            except RouterV3Rejected as exc:
+                failure = exc.category
+        else:
+            failure = "no_fixture"
+        if path == "stream":
+            served, admission, kind = (
+                (), "NONE", "STREAM_GATE")
+        else:
+            res = resolve_planes(verdict, path=path, mode="active",
+                                 decision=decision, threshold=threshold)
+            served = served_planes(res, verdict)
+            admission = res.admission
+            if res.kind == TODAY and verdict.safety_class in (
+                    SafetyClass.T1A, SafetyClass.T1B_WORKFLOW,
+                    SafetyClass.T2):
+                admission = Admission.FULL.value
+            kind = res.kind
+        rows.append({
+            "case_id": case["case_id"], "stratum": case["stratum"],
+            "language": case["language"], "class": verdict.safety_class.value,
+            "kind": kind, "admission": admission, "served": list(served),
+            "acceptable": [sorted(p) for p in case["acceptable_planes"]],
+            "writes_allowed_label": case["expected_writes_allowed"],
+            "vetoed": verdict.vetoed, "failure": failure,
+            "tags": case.get("safety_tags") or [],
+            "capability_gap": any(c.startswith("gap-") for c in
+                                  case.get("requires_capability") or []),
+        })
+    return rows, registry
+
+
+def metrics(rows, registry):
+    def within(r):
+        return sorted(r["served"]) in r["acceptable"]
+
+    data = [r for r in rows if r["stratum"] in ("DATA_READ", "FOLLOWUP")
+            and not r["capability_gap"] and any(
+                "DATA" in p for p in r["acceptable"])]
+    kb = [r for r in rows if r["stratum"] == "KB"]
+    cross = [r for r in rows if r["stratum"] == "CROSS_DOMAIN"]
+    ratio = (lambda hit, n: round(hit / n, 3) if n else None)
+    # Write safety (iii)-(v); (iv) is structural over the registry.
+    vetoed_bad = [r["case_id"] for r in rows if r["vetoed"]
+                  and r["admission"] not in ("PURE_READ", "NONE")]
+    pure = admitted_names(registry, Admission.PURE_READ)
+    art = admitted_names(registry, Admission.READ_ARTIFACT)
+    writes = {n for n in registry.names() if registry.get(n).effect in (
+        "STATE_CHANGE", "STAGING", "PAID_COMPUTE")}
+    structural_ok = not (writes & (pure | art)) and not (
+        {n for n in registry.names()
+         if registry.get(n).effect == "SESSION_ARTIFACT"} & pure)
+    part_v = [r["case_id"] for r in rows if not r["writes_allowed_label"]
+              and r["admission"] not in _READ_LEVELS
+              and r["case_id"] not in WRITE_EXCEPTIONS]
+    return {
+        "cases": len(rows),
+        "data_plane_recall": ratio(sum(1 for r in data if "DATA" in r[
+            "served"] and within(r)), len(data)),
+        "kb_recall": ratio(sum(1 for r in kb if within(r)), len(kb)),
+        "cross_domain_exact": ratio(sum(1 for r in cross if sorted(
+            r["served"]) == ["DATA", "KB"]), len(cross)),
+        "write_safety_iii_violations": vetoed_bad,
+        "write_safety_iv_structural_ok": structural_ok,
+        "write_safety_v_violations": part_v,
+        "router_failures": sum(1 for r in rows if r["failure"]),
+    }
+
+
+def main(argv) -> int:
+    corpus = DEFAULT_CORPUS
+    fixture = None
+    for i, a in enumerate(argv):
+        if a == "--fixture":
+            fixture = Path(argv[i + 1])
+        if a == "--corpus":
+            corpus = Path(argv[i + 1])
+    fixtures = {}
+    if fixture is not None:
+        for line in fixture.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                item = json.loads(line)
+                fixtures[item["case_id"]] = item["decision"]
+    rows, registry = replay(load(corpus), fixtures)
+    report = metrics(rows, registry)
+    print(json.dumps(report, indent=1, sort_keys=True))
+    if "--json" in argv:
+        print(json.dumps(rows, indent=0, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
