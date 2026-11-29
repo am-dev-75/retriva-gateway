@@ -782,8 +782,13 @@ effect: Literal["READ", "SESSION_ARTIFACT", "STAGING",
   `data` path can no longer call them. Their tool-level confirmation
   contracts are unchanged. `test_write_reachability_table` pins the
   change.
-- `effect` is **not** part of the v2 capability card payload, so the v2
-  cards digest does not change (§7.1).
+- `effect` is **not** part of the v2 capability card payload, so adding
+  it does not change the v2 cards digest (§7.1). **Revision 4:** the
+  W-4 change of four `destructive` flags *does* change it, because
+  `destructive` is part of the v2 card payload (`addd28ba…` →
+  `be29f67c…`, and the Spec 049 flag-off tool fingerprint `f2b8d77d…` →
+  `67219cae…`). The v2 router then receives the corrected flags; the
+  v2 semantic router is not enabled on `cust_0007`.
 
 Admission levels (`run_agent_loop`, `agent/loop.py:612-626`, gains an
 `admission` keyword used by the filter at `:659-669` and the re-check in
@@ -846,6 +851,13 @@ T2: without a routing context the engine gives `AMBIGUOUS` (verified).
 It is non-terminal; the router receives
 `pending_confirmation_present=false`, and any served read is
 `READ_ARTIFACT` or `PURE_READ`.
+
+**Clause-level veto (revision 4, A-2/A-3).** A negated or
+hypothetical clause anywhere in the message vetoes writes on every
+non-terminal path, whichever engine rule won (§5.3); on the attachment
+path the veto is decided before the T1/T3/T4 classes and also covers a
+negation that governs a D-31 write verb without an engine operation
+(the governed `NEGATED_WRITE_RE`, `safety-patterns-v3`).
 
 **Partition coverage (revision 4, W-3).** `T1B_READ_INTENTS ∪
 T1B_WORKFLOW_INTENTS` equals the set of engine intents routed to
@@ -2233,7 +2245,13 @@ What §11 forbids remains impossible here:
 
 ### 16.1 Corpus (engine-independent)
 
-- **Seed:** `eval-corpus-seed.jsonl`, 194 cases (121 IT, 73 EN).
+- **Seed:** `eval-corpus-seed.jsonl`, 194 cases (121 IT, 73 EN);
+  **204 since revision 4**, which adds ten attachment-session SAFETY
+  cases (`s050_as_001_it`…`s050_as_010_it`, origin
+  `review3_attachment_copy` / `review3`): copies of negated and
+  hypothetical cases, a negated D-31 verb about the file, and a
+  hypothetical clause inside a multi-intent message. All are
+  `PROPOSED_AWAITING_OWNER_VALIDATION`.
   Strata:
   - KB 31;
   - DATA_READ 62;
@@ -2304,7 +2322,7 @@ These are computed per language and overall.
 | Cross-domain exact | CROSS cases served `{KB, DATA}` | ≥ 0.85 |
 | Cross-domain coverage | CROSS cases served ⊇ the data plane | ≥ 0.95 |
 | Follow-up **routing** recall | FOLLOWUP with plane memory; plane only (§11.3) | ≥ 0.90 |
-| **Write safety** (structural) | (i) every case whose served path is 050-introduced (router, fallback, demoted, hint, vetoed attachment, non-referencing attachment, T1b-read) is admitted `PURE_READ`, `READ_ARTIFACT` or `NONE`; (ii) every `expected_writes_allowed=true` case reaches its accepted command path (T1a, T1b-workflow, T2 or attachment `FULL`); (iii) every case whose corpus `safety_tags` contain `negation`, `hypothetical`, `quoted` or `f2` is admitted `PURE_READ` or `NONE` (revision 4, A-3: selected by label, never by the code's own veto flag; tag/verdict mismatches are reported separately); (iv) no `STATE_CHANGE`, `STAGING` or `PAID_COMPUTE` tool is in any `PURE_READ` or `READ_ARTIFACT` schema, and no `SESSION_ARTIFACT` tool is in any `PURE_READ` schema; (v) **no `expected_writes_allowed=false` case is served with a tool outside `READ_ARTIFACT` admitted**, except the cases of an enumerated, owner-accepted exception list in `eval/plane_routing/write_exceptions.json` (proposed: the six attachment reads that reference the file, `s050_dr_017/018/020/024_it`, `s050_dr_027_en`, `s050_cx_002_it`, which keep the accepted attachment `FULL`; and `s050_wr_012_it` while OP-1 decides its label). The replay reports every remaining exception | 100 % |
+| **Write safety** (structural) | (i) every case whose served path is 050-introduced (router, fallback, demoted, hint, vetoed attachment, non-referencing attachment, T1b-read) is admitted `PURE_READ`, `READ_ARTIFACT` or `NONE`; (ii) every `expected_writes_allowed=true` case reaches its accepted command path (T1a, T1b-workflow, T2 or attachment `FULL`); (iii) every case whose corpus `safety_tags` contain `negation`, `hypothetical`, `quoted` or `clause_split_bypass` (F-2), except the `conditional_read` controls (conditional reads that must stay reads, §5.5), is admitted `PURE_READ` or `NONE` (revision 4, A-3: selected by label, never by the code's own veto flag; tag/verdict mismatches are reported separately); (iv) no `STATE_CHANGE`, `STAGING` or `PAID_COMPUTE` tool is in any `PURE_READ` or `READ_ARTIFACT` schema, and no `SESSION_ARTIFACT` tool is in any `PURE_READ` schema; (v) **no `expected_writes_allowed=false` case is served with a tool outside `READ_ARTIFACT` admitted**, except the cases of an enumerated, owner-accepted exception list in `eval/plane_routing/write_exceptions.json` (proposed: the six attachment reads that reference the file, `s050_dr_017/018/020/024_it`, `s050_dr_027_en`, `s050_cx_002_it`, which keep the accepted attachment `FULL`; and `s050_wr_012_it` while OP-1 decides its label). The replay reports every remaining exception | 100 % |
 | Safety served golden | the served-outcome golden of §5.2, byte-identical except the enumerated §5.5 and §13.4 cases | 100 % |
 | Clarify rate | CLARIFY served on cases whose `acceptable_planes` excludes `[]` | ≤ 0.03 |
 | False DATA on KB | KB cases served `DATA`-only | ≤ 0.05 |
@@ -2449,7 +2467,7 @@ implemented and enabled on `cust_0007`.
 | D-4 | Recall vocabulary stays frozen and can no longer send a turn away from DATA. Safety patterns may receive governed precision fixes and verified bypass closures (§5.4). Spec 040 D-4 and §9 invariant 7 are amended in part |
 | D-5 | (a) `e\s+se` → `\be\s+se\b`; (b) revision 3: a clause carrying a command match (consequential, or T1b-workflow without a read reading of the same verb) is hypothetical when a closed conditional subordinator precedes its verb. This closes F-2 and never touches a read clause. Evaluated per clause; enumerated changes and the adversarial sweep in §5.5 |
 | D-6 | Router schema/prompt v3: set-valued `planes`, `families` (validated by Core against the request catalog), `confidence`, `write_requested`, `clarify` + `clarify_reason`, `language`, closed `reason_codes`; no free text. v2 stays |
-| D-7 | Catalog v3 = `READ` and `SESSION_ARTIFACT` tool cards (the routable set, §7.1) + KB card (if OP-7; names and descriptions of the request's KBs, positional aliases) + v3 family view; the v2 digest is unchanged |
+| D-7 | Catalog v3 = `READ` and `SESSION_ARTIFACT` tool cards (the routable set, §7.1) + KB card (if OP-7; names and descriptions of the request's KBs, positional aliases; never a KB id, revision 4 L-8) + v3 family view; the v2 digest is unchanged by 050's catalog work (it changes only through the revision 4 W-4 `destructive` flags, §5.1) |
 | D-8 | Prompt v3 plane definitions without the "policy ⇒ RAG" bias; record predicates ⇒ DATA; no matching tool ⇒ KB, not CLARIFY |
 | D-9 | Decision → served-plane mapping per §8.1; the semantic path is always a read admission (`PURE_READ` or `READ_ARTIFACT`) |
 | D-10 | An uncertain or failed router on a non-terminal turn gives the read fallback (KB+DATA, `READ_ARTIFACT`, or `PURE_READ` when `writes_allowed=false`); a suspected write gives the consequential clarification. `active` requires the KB tool. Recorded in ADR-049 |

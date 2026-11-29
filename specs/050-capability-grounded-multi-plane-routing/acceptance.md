@@ -302,12 +302,18 @@ provider calls. Section G is the owner-reserved operational gate (§37).
      `PURE_READ` when `writes_allowed=false`), `families=[]`,
      `plane_source=hint`, and **no router call** (call counter 0).
 4. **`kb`, non-streaming.**
-   - T1–T4 give the hint clarification, and nothing executes.
+   - T1a and T2–T4 give the hint clarification, and nothing executes.
+     T1b-read and T1b-workflow turns get Core RAG (revision 4, W-6).
    - Otherwise the turn gets Core RAG.
 5. **Attachment path** (D-16).
-   - A read-only question with negation, hypothetical or quoting
-     ("Non so se queste aziende siano già state contattate…") is
-     admitted `PURE_READ`.
+   - A turn with a negated, hypothetical or quoted write ("Non segnare
+     come indirizzate le aziende del file allegato: dimmi solo quante
+     sono.", "E se importassimo il file…? Poi approva l'ACP…") is
+     admitted `PURE_READ` with no router call (revision 4, A-2). A
+     negated *read* without a write verb ("Non so se queste aziende siano
+     già state contattate…") is not a veto: it is routed like any other
+     attachment turn (revision 4 correction; the earlier example named a
+     read).
    - The owner's phrasing "Verifica che per nessuna di queste aziende…",
      with a fake router answering `attachment_referenced=true`, keeps
      `FULL` admission and the tool-level confirmation contracts.
