@@ -102,3 +102,30 @@ TEMPLATE_INVENTORY: Tuple[str, ...] = tuple(
 )
 
 __all__ = ["build_clarification", "TEMPLATE_INVENTORY", "router_clarify"]
+
+
+# ---------------------------------------------------------------------------
+# Spec 050 §8.2: WRITE_NOT_RECOGNIZED, the closed template for a change
+# request the router sees but the engine did not recognize (no engine
+# operation, so no engine text).  It never echoes the message and names no
+# tool.  The text is normative and pinned by a test.
+# ---------------------------------------------------------------------------
+
+WRITE_NOT_RECOGNIZED_TEMPLATES = {
+    "it": ("Questa richiesta sembra modificare dati del CRM. Da qui posso "
+           "solo leggere i dati, quindi non ho eseguito nulla. Per "
+           "eseguirla, scrivi l'operazione in modo esplicito con la risorsa "
+           "interessata (per esempio il codice della campagna e l'azienda), "
+           "oppure usa la funzione corrispondente del CRM Assistant."),
+    "en": ("This request seems to change CRM data. From here I can only "
+           "read data, so nothing was executed. To run it, state the "
+           "operation explicitly with its resource (for example the "
+           "campaign code and the company), or use the corresponding CRM "
+           "Assistant function."),
+}
+
+
+def write_not_recognized(language: str) -> str:
+    """The localized WRITE_NOT_RECOGNIZED text (``it`` or ``en``)."""
+    return WRITE_NOT_RECOGNIZED_TEMPLATES.get(
+        language, WRITE_NOT_RECOGNIZED_TEMPLATES["en"])

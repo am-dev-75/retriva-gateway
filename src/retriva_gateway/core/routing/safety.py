@@ -80,6 +80,9 @@ class SafetyVerdict:
     write_suspected: bool = False
     quoted_spans_masked: bool = False
     hints: Dict[str, Optional[str]] = field(default_factory=dict)
+    #: A clause is negated, hypothetical or quoted (the attachment path
+    #: serves such a turn PURE_READ with no router call, spec §10.3).
+    vetoed: bool = False
 
     @property
     def terminal(self) -> bool:
@@ -144,4 +147,5 @@ def safety_verdict(routed, path: str = "auto") -> SafetyVerdict:
     writes_allowed = not (vetoed or write_suspected or multi or ops)
     return SafetyVerdict(SafetyClass.NON_TERMINAL, writes_allowed,
                          write_suspected=write_suspected,
-                         quoted_spans_masked=quoted, hints=hints)
+                         quoted_spans_masked=quoted, hints=hints,
+                         vetoed=vetoed)
