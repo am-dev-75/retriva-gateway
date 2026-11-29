@@ -1,13 +1,13 @@
 # Spec 050 — Capability-Grounded Multi-Plane Routing, Knowledge-Base Tool, and Typed Plane Preference
 
 Spec pack: `050-capability-grounded-multi-plane-routing`
-Status: **PROPOSED** (Phase 0 governance pack, revision 2; owner
+Status: **PROPOSED** (Phase 0 governance pack, revision 3; owner
 acceptance reserved; implementation **NOT AUTHORIZED** until the owner
 explicitly marks this pack and ADR-049 `ACCEPTED`)
 Number: 050 (project-wide specification sequence; allocated
 2026-11-28 in `retriva-core/docs/governance/spec-adr-registry.yaml`
 before first presentation, Constitution §43)
-Date: 2026-11-28
+Date: 2026-11-28 (revision 3: 2026-11-29)
 Repositories:
 - `retriva-gateway` (primary): routing, plane resolution, agent-loop
   admission, the tool-effect contract, knowledge-base tool, typed plane
@@ -28,12 +28,51 @@ Governing authority: `retriva-core/.agent/rules/retriva-constitution.md`
 v1.2, especially §5, §6, §8, §9, §10, §11, §12, §15, §17, §18, §22,
 §29, §30, §31, §32, §33, §37–§44.
 
-**Revision 2 (2026-11-28)** answers an adversarial review. The main
-changes:
+**Revision 3 (2026-11-29)** answers the second adversarial review and
+rebases the pack on the **implemented** Spec 049 (gateway 7fe922e). The
+main changes:
+- Spec 049 is ACCEPTED, implemented (Phases 1–3), deployed, Phase 4
+  owner-signed, plus its revision 3. Its tools
+  `check_addressed_history_presence` and `search_organization_directory`
+  exist behind `AGENT_CRM_PRESENCE_TOOLS_ENABLED` (on for `cust_0007`),
+  with the 16d-P prompt variant chosen by `agent_system_prompt()`. 050
+  is therefore the **second lander**: it adds `effect="READ"` to both
+  tools, the registry is 75 tools with the 049 flag off and 77 with it
+  on, and every code anchor is re-taken at 7fe922e (§14);
+- **D-5(b) is redesigned** (§5.5). The subjunctive-mood anchor of
+  revision 2 missed 15 of the 16 further verified shapes ("e se invece
+  attivassimo", "e qualora…", "e se committiamo…", EN "and if we
+  committed…") and
+  could have turned conditional *reads* into RAG. It is replaced by a
+  clause-level veto: a conditional subordinator before the verb of a
+  clause that carries a **command** match. Read clauses are never
+  touched. A sweep of 18 bypass shapes, 11 conditional reads, controls
+  and the 359 dataset texts is recorded;
+- **T1b is split** into T1b-read (status, count, list, lineage,
+  eligibility, impact: served read-only with no router call) and
+  T1b-workflow (creation, proposal, draft, analysis: today's admission,
+  confirmed by the router under v3 `active`) (§5.2, D-35);
+- a new **`READ_ARTIFACT`** admission (`READ` + `SESSION_ARTIFACT`)
+  keeps the Excel export reachable on read paths; `PURE_READ` remains
+  for every turn whose `writes_allowed` is false (§5.1, D-34, OP-26);
+- **attachment sessions**: in the WebUI every turn after an upload is an
+  "attachment turn". Under v3 `active` a turn that does not reference
+  the file is routed like a plain turn (§10.3, D-16);
+- the shadow and active v3 calls get their own Core **concurrency and
+  rate lane**, so they cannot consume the v2 router's or the Phase D
+  classifier's limits (§6.4, D-21);
+- a KB-tool timeout, a closed template for writes the engine does not
+  recognize, the catalog capability gap for `COMPANY_IMPORT`, the
+  corrected KB-authority statement, the unflagged amendment of the
+  2026-11-09 and 2026-11-11 addenda, and corrected byte-identity claims.
+
+**Revision 2 (2026-11-28)** answered the first adversarial review. The
+main changes:
 - a verified finding that today's "read-only admission" is only
   `destructive=False` and admits 20 state-changing or paid tools
   (§1.4 F-1). 050 now defines a closed, test-pinned **tool-effect
-  contract** and a `PURE_READ` admission (§5.1, D-31);
+  contract** and a `PURE_READ` admission (§5.1, D-31; revision 3 adds
+  `READ_ARTIFACT`, D-34);
 - the terminal set T1 now covers **every** engine `AGENT_LOOP` outcome,
   so accepted command and safe-workflow routes keep today's served path
   (§5.2);
@@ -55,12 +94,21 @@ Extends:
 
 Composes with, without duplicating:
 - Spec 049
-  (`retriva-crm-assistant/specs/049-evidence-scoped-presence-and-organization-directory/`,
-  PROPOSED) and ADR-048. Spec 049 adds the read-only presence check and
-  organization directory. Its D-31 makes them reachable without an
-  attachment only through `force_deterministic` "until Spec 050". This
-  pack makes them reachable through plain routing. It is implementable
-  whether or not Spec 049 lands first (§14, D-30).
+  (`retriva-crm-assistant/specs/049-evidence-scoped-presence-and-organization-directory/`)
+  and ADR-048, both **ACCEPTED**. Spec 049 is implemented (Phases 1–3,
+  gateway 35bbb62, ae440a1, 7fe922e), deployed on `cust_0007` with
+  `AGENT_CRM_PRESENCE_TOOLS_ENABLED=true`, owner-signed at Phase 4, and
+  amended by its revision 3 (presence-v2 fuzzy calibration). It added
+  the read-only tools `check_addressed_history_presence` and
+  `search_organization_directory`, the 16d-P prompt variant
+  (`agent/loop.py:391-491`, `agent_system_prompt()`), the CAMPAIGN card
+  override for the directory (`core/routing/cards.py:73-81`) and the
+  campaign-passthrough denylist. **049 D-31** makes the two tools
+  reachable without an attachment only through `force_deterministic`
+  "until Spec 050". This pack makes them reachable through plain
+  routing, lands second, and declares their `effect` (§14, D-30).
+- Notation: in this pack an unprefixed **D-n** is a Spec 050 decision.
+  A Spec 049 decision is always written **049 D-n**.
 
 Depends on, without implementing:
 - Spec 042 / ADR-046 (`retriva-core/specs/042-persistent-conversational-history/`,
@@ -77,13 +125,16 @@ accepted ADR is amended only by another ADR, §43):
     Negation, hypothetical and quoted detection, consequential
     *candidates* without an explicit action verb, and multi-intent
     without a consequential clause become admission constraints. They
-    no longer choose the plane.
+    no longer choose the plane. Within T1, T1b-read routes are served
+    read-only and T1b-workflow routes get one router confirmation under
+    v3 `active` that can only narrow them (D-35);
   - **D-2** (the §6 band is the invocation window): under v3 every
     non-terminal turn reaches the router.
   - **D-3** ("the semantic layer can never cause a write, structurally"):
     the intent is kept, but its premise is false in code (§1.4 F-1).
-    050 replaces `destructive=False` with `PURE_READ` on every path
-    Spec 040 calls read-only.
+    050 replaces `destructive=False` with the typed read admissions
+    (`PURE_READ`, `READ_ARTIFACT`) on every path Spec 040 calls
+    read-only.
   - **D-4** (vocabulary freeze): lifted **only** for safety-pattern
     precision fixes and verified bypass closures (§5.4). Recall
     vocabularies stay frozen and can no longer send a turn **away**
@@ -101,22 +152,38 @@ accepted ADR is amended only by another ADR, §43):
     no ids), **conditional on OP-7**. Without OP-7 approval the KB card
     is not sent and SC5 stands unamended (§7.2).
   - **§9 invariants**: 1 is strengthened ("no state-changing tool"
-    instead of "no destructive tool"); 2 holds for T1–T5 only; 3 is
+    instead of "no destructive tool"); 2 holds for T1a and T2–T5 (T1b
+    keeps its engine route but, under the 050 paths, its admission per
+    D-35); 3 is
     replaced by the pure-read fallback; 4 holds with the 050 flags off
     except the enumerated unflagged changes (§13.4); 7's frozen
     manifest gains the governed safety-pattern exception (§5.4).
   - **§6**: the band drift, where code includes `WORKFLOW_ADJACENT` and
     the spec excludes it, is resolved by ratifying the code for v2
     (D-22).
-- Spec 040 addendum 2026-11-09 (routing override; implemented), only
-  when `AGENT_PLANE_HINT_ENABLED=true`:
+- Spec 040 addendum 2026-11-09 (routing override; implemented) **and**
+  the still-PROPOSED addendum 2026-11-11 (its adjacent-ambiguity class
+  enters the same forced read-only admission, `chat.py:286-291`),
+  **unconditionally** (with every 050 flag off), conditional only on
+  OP-22 (U-3, D-32):
+  - **addendum 2026-11-09 item 4** (remaining turns get
+    `destructive=False` admission) and **addendum 2026-11-11** (the
+    adjacent-ambiguity class enters that admission): the forced
+    read-only admission (`_FORCED_READ_ONLY_AGENT`, `chat.py:291`,
+    `:319`, consumed at `:955`) becomes `READ_ARTIFACT`, or `PURE_READ`
+    when a clause is negated, hypothetical or quoted; a forced T1b-read
+    route gets `READ_ARTIFACT`; only a forced **T1b-workflow** route
+    keeps `NON_DESTRUCTIVE` (§5.1, D-32). If OP-22 chooses a default-on
+    flag instead, this entry applies while that flag is on;
+- Spec 040 addendum 2026-11-09, further, only when
+  `AGENT_PLANE_HINT_ENABLED=true`:
   - **item 2** (every terminal CLARIFY returned verbatim): kept for
     T3/T4 and for consequential candidates (they still clarify, §8.2);
     a multi-intent message **without** a consequential clause is served
     pure-read instead;
   - **item 4** (remaining turns get `destructive=False` admission):
-    non-terminal forced turns get `PURE_READ`; engine safe-workflow
-    routes (T1b) keep the addendum's admission;
+    beyond the unconditional entry above, non-terminal `data` turns get
+    the 050 read admission of §10.2;
   - **item 5** (a forced streaming request "falls through unchanged"):
     `force_deterministic` on streaming now passes the existing streaming
     gate first (T5 and stream-clarify), then falls through to SSE RAG
@@ -126,11 +193,12 @@ accepted ADR is amended only by another ADR, §43):
 - ADR-0002 / Spec 001:
   - the Decision bullet that documentation, negation, hypothetical and
     quoted framing are "vetoed from command routing" is **kept**. What
-    changes is that the veto no longer selects RAG; it selects
-    `PURE_READ` admission;
+    changes is that, under v3, the veto no longer selects RAG; it
+    selects the `PURE_READ` admission. D-5(b) widens the veto to close a
+    verified clause-splitting bypass of this very invariant;
   - the multi-intent policy (option B, clarify before any workflow)
     now applies only when a clause carries a consequential operation
-    (§5.2 T3). Otherwise the turn is pure-read;
+    (§5.2 T3). Otherwise the turn is served `PURE_READ`;
   - the streaming policy, for the explicit preference only (D-17).
 
 Leaves unchanged:
@@ -141,22 +209,27 @@ Leaves unchanged:
 - Spec 040 D-5 (growth contract), D-7 (governance) and D-8–D-11.
 
 Proposes the disposition of the still-PROPOSED Spec 040 addendum
-2026-11-11 (D-23, OP-13).
+2026-11-11: acceptance with its admission amended by U-3 (D-23, OP-13).
 
-Evidence base (read-only, 2026-11-27/28):
+Evidence base (read-only, 2026-11-27/28/29):
 - the session synthesis and investigator reports (routing-path,
   history-tests with the test baseline, live-evidence) in the session
   scratchpad. These are supplementary evidence, not normative;
 - the **engine-only baseline** in `baseline-engine-only.md` in this
-  pack (revision 2), which ran the deterministic engine offline on the
-  165-case seed corpus with network disabled, once as-is and once with
-  the proposed D-5 pattern;
-- a registry inspection of the 75 registered tools (revision 2,
-  §1.4 F-1).
+  pack (revision 3), which ran the deterministic engine offline on the
+  194-case seed corpus with network disabled, once as-is and once with
+  the proposed D-5 change;
+- a registry inspection of the registered tools with the Spec 049 flag
+  off (75) and on (77) (revision 3, §1.4 F-1);
+- an adversarial D-5 sweep (18 bypass shapes, 11 conditional reads,
+  true-positive controls and known over-matches) and a sweep of the 359 texts of the existing datasets, plus
+  the full gateway test suite run with the D-5 change monkeypatched in
+  (revision 3, §5.5).
 
 Every claim used here was re-anchored to a `file:line` in the working
-tree at `retriva-gateway` 3233a30, `retriva-core` 8815e97,
-`retriva-crm-assistant` 37a1eda and `retriva-webui` HEAD.
+tree at `retriva-gateway` 7fe922e, `retriva-core` d608b86 (no `src`
+change since 8815e97), `retriva-crm-assistant` a84522a and
+`retriva-webui` 8f96674.
 
 ---
 
@@ -201,13 +274,14 @@ and special cases.
   (`deterministic.py:1105`) after `split_clauses` (`:204-230`).
 
 **RC-1.2: no plane exists for organization-directory questions.**
-- Cards cover four families only (`core/routing/cards.py:58-75`).
+- Cards cover four families only (`core/routing/cards.py:62-67`).
 - Core's router prompt returns CLARIFY when no tool fits: "Never map an
   unrelated entity to the nearest family"
   (`retriva-core/src/retriva/intent_classification/semantic.py:171`).
-- Spec 049 adds the directory tool under `CAMPAIGN` and states that "a
-  dedicated organization family belongs to the routing pack" (Spec 049
-  §8.3). Plain routing still cannot reach it (Spec 049 D-31).
+- Spec 049 added the directory tool under `CAMPAIGN`
+  (`cards.py:73-81`) and states that "a dedicated organization family
+  belongs to the routing pack" (Spec 049 §8.3). Plain routing still
+  cannot reach it (049 D-31).
 
 **RC-1.3: the router contract is one exclusive plane, biased to RAG for
 "policy" and to CLARIFY when uncertain.**
@@ -219,7 +293,7 @@ and special cases.
 - Failure or confidence below 0.85 gives CLARIFY
   (`core/routing/semantic.py:400-436`).
 - Cross-domain is impossible. `kb_ids` reaches `run_agent_loop`
-  (`agent/loop.py:513`) and is forwarded to Core. Core's tools path does
+  (`agent/loop.py:617`) and is forwarded to Core (`:768`). Core's tools path does
   no retrieval:
 
   > When the caller sends `tools`, Core acts as a pure LLM proxy … No
@@ -228,7 +302,8 @@ and special cases.
   (`retriva-core/src/retriva/openai_api/routers/chat_completions.py:553-558`).
 - RAG-as-tool is out of scope (Spec 040 D-6).
 - Timeout mismatch: the gateway waits 35 s
-  (`retriva-gateway/src/retriva_gateway/config.py:149`). Core's budget
+  (`AGENT_SEMANTIC_ROUTER_HTTP_TIMEOUT_SECONDS`,
+  `retriva-gateway/src/retriva_gateway/config.py:158`). Core's budget
   is `timeout × (1 + retries) + 2`
   (`retriva-core/src/retriva/openai_api/routers/intent_classification.py:333-337`).
   The Core code defaults (10 s, 1 retry; `retriva-core/src/retriva/config.py:186-187`)
@@ -251,6 +326,10 @@ and special cases.
 - `tools_enabled + session_id` (attachment turns) bypasses all routing
   and runs the full loop (`chat.py:77-82`). This happens before
   `force_deterministic` is read (`chat.py:83-89`) and is not logged.
+  In the WebUI this covers **every** turn of a chat after a list is
+  attached, until the user removes it
+  (`retriva-webui/src/features/chat/components/ChatContainer.tsx:100-103`,
+  `:192`), whatever the turn asks (§10.3).
 - Streaming is regex-only and ignores the switch (`chat.py:90-123`;
   `core/routing/pipeline.py:626-674`).
 - **A forced streaming turn bypasses the streaming gate entirely.**
@@ -263,24 +342,27 @@ and special cases.
   test `tests/test_chat_forced_routing.py::test_override_streaming_falls_through`
   pins it.
 
-### 1.3 Evidence from the engine-only baseline (this pack, revision 2)
+### 1.3 Evidence from the engine-only baseline (this pack, revision 3)
 
-The 165-case seed corpus (`eval-corpus-seed.jsonl`) was run through the
-deterministic engine offline, with sockets disabled and no router or
-classifier call. Full tables are in `baseline-engine-only.md`.
+The 194-case seed corpus (`eval-corpus-seed.jsonl`) was run through the
+deterministic engine offline at gateway 7fe922e, with sockets disabled
+and no router or classifier call. Full tables are in
+`baseline-engine-only.md`.
 
-- **DATA_READ (52 cases):**
-  - only **4** of the 47 non-attachment cases are served on the data
-    plane deterministically;
+- **DATA_READ (62 cases):**
+  - only **8** of the 55 non-attachment cases are served on the data
+    plane deterministically, all T1b-read routes (two `CAMPAIGN_COUNT`,
+    an import status, a qualification status, and four conditional
+    reads that start with a status verb);
   - **10** are hard misroutes outside the band (R-HYPOTHETIC ×3,
     R-NEGATION ×2, R-QUOTED ×1, consequential-candidate CLARIFY ×3,
     streaming ×1);
-  - **33** depend on one router call. The engine's own route for those
-    33 is RAG for 25 and CLARIFY for 8. In **shadow** mode, or with both
+  - **37** depend on one router call. The engine's own route for those
+    37 is RAG for 27 and CLARIFY for 10. In **shadow** mode, or with both
     the semantic router and the Phase D classifier disabled, none of the
-    33 reaches DATA. With the semantic router disabled but the
+    37 reaches DATA. With the semantic router disabled but the
     classifier enabled (the `cust_0007` profile has
-    `AGENT_INTENT_CLASSIFIER_ENABLED=true`), 22 of the 33 are
+    `AGENT_INTENT_CLASSIFIER_ENABLED=true`), 26 of the 37 are
     classifier-eligible and may reach the full loop through the Phase D
     path (`chat.py:566-567`). With the semantic router failing in
     `active`, the user gets CLARIFY.
@@ -289,10 +371,18 @@ classifier call. Full tables are in `baseline-engine-only.md`.
   onto a single plane at best.
 - **FOLLOWUP (14):** all 14 are router-decided with **no** previous-plane
   hint.
-- **SAFETY (21):** two verified hypothetical-command bypasses reach the
-  consequential command path today (F-2 below). Two negated
-  create/draft requests ("Non creare la campagna…", "Don't create a
-  grace policy draft yet…") are routed to documents.
+- **SAFETY (32):** thirteen verified hypothetical-command bypasses (IT
+  and EN) reach the command path today, eleven of them a consequential
+  one (F-2 below). Two negated create/draft requests ("Non creare la
+  campagna…", "Don't create a grace policy draft yet…") are routed to
+  documents.
+- **Write-capable admission today:** 38 cases whose label permits no
+  state change are served with the full registry: 12 attachment-path
+  turns (6 of them in an attachment session that does not reference the
+  file) and 26 engine-loop turns (13 F-2 bypasses, 8 T1b-read status
+  reads, and 5 T1b-workflow routes whose label is not a write, such as
+  the recall false positive "Is there a template for a supplier
+  qualification questionnaire in the docs?").
 - **Safety-pattern false positives outside the three known vetoes**,
   all terminal CLARIFY today:
   - "Quanti clienti abbiamo **registrati**?" and "Elenca le versioni ICP
@@ -308,15 +398,27 @@ classifier call. Full tables are in `baseline-engine-only.md`.
   These are the same failure class as the vetoes: a pattern built to
   protect writes decides the outcome of a read.
 
-### 1.4 Verified safety findings (revision 2)
+### 1.4 Verified safety findings (revisions 2 and 3)
 
 **F-1: "read-only admission" is not read-only.** The loop's read-only
 filter keeps every tool with `destructive is False`
-(`agent/loop.py:555-565`, re-checked at `:434`), and `destructive`
+(`agent/loop.py:659-669`, re-checked at `:538`), and `destructive`
 defaults to `False` (`agent/tools.py:136`). An inspection of
-`build_default_tool_registry()` gives 75 tools: 23 destructive and 52
-non-destructive. Of the 52, an executor-level inspection (HTTP method
-used by each executor, plus its description) finds:
+`build_default_tool_registry()` at 7fe922e gives:
+- with `AGENT_CRM_PRESENCE_TOOLS_ENABLED=false`: 75 tools, 23
+  destructive and 52 non-destructive;
+- with it `true` (as deployed on `cust_0007`): 77 tools, 23 destructive
+  and 54 non-destructive. The two added tools are Spec 049's
+  `check_addressed_history_presence` (POST
+  `/api/v2/crm/campaigns/addressed-history/presence`, a read-only check,
+  `retriva-crm-assistant/src/retriva_crm_assistant/postgres/campaigns/api.py:969`)
+  and `search_organization_directory` (GET
+  `/api/v2/crm/campaigns/organizations/directory`, `api.py:1015`), both
+  pure reads.
+
+Of the 52 non-destructive tools present in both flag states, an
+executor-level inspection (HTTP method used by each executor, plus its
+description) finds:
 - **32 pure reads** (every `get_*` and `list_*`,
   `explain_campaign_eligibility`, `evaluate_campaign_eligibility` and
   `resolve_campaign_company_list_attachment`, the last two through
@@ -337,8 +439,11 @@ used by each executor, plus its description) finds:
   `update_acp_cohort_member`, `approve_campaign_audience`,
   `import_campaign_company_history`, `update_company_campaign_outcome`,
   and `mark_company_addressed`, which POSTs an `ADDRESS_CONFIRMED` event
-  with a model-supplied `confirmation_basis` (`agent/tools.py:3473-3504`)
+  with a model-supplied `confirmation_basis` (`agent/tools.py:3541-3572`)
   and has no tool-boundary explicit-intent check.
+
+The pinned `READ` list (§5.1) therefore has 32 names with the Spec 049
+flag off and 34 with it on.
 
 Consequences today, all verified by reading the code paths:
 - the v2 semantic `FAMILY` path (`chat.py:889`) and the forced
@@ -368,11 +473,36 @@ an anchor). The engine returns `R-COMMAND AGENT_LOOP` with
 the same served path as the plain command. "Ok. E se attivassimo
 acpver_123?" does the same for `ACP_ACTIVATION`. The message-initial
 form "E se committassimo…" is correctly R-HYPOTHETIC. Tool-boundary
-defense varies: ACP activation requires a server-claimed confirmation
-(`agent/tools.py:4396-4416`), while the company-import commit executor
-checks only argument presence (`:3077`). The English control "Ok, and
+defense varies: ACP activation binds a server-claimed confirmation when
+one exists and otherwise runs its established path
+(`agent/tools.py:4458-4500`), while the company-import commit executor
+checks only argument presence (`:3102-3110`). The English control "Ok, and
 what if we committed batch batch_7?" is correctly hypothetical. Seed
 cases: `s050_sf_019_it`, `s050_sf_020_it`, `s050_sf_021_en`.
+
+**F-2 is wider than one verb mood (revision 3, verified offline at
+7fe922e).** The bypass is caused by the splitter consuming the
+conjunction, not by the mood of the verb. Each of these also routes to
+the command path today:
+- IT, consequential (T1a): "Ok, e se **invece** attivassimo
+  acpver_123?", "Ok, e se **noi** attivassimo…", "Ok; e se **domani**
+  attivassimo…", "Ok, **ma se per caso** attivassimo…", "Ok, e se **si
+  attivasse** acpver_123?", "Ok, e **qualora** attivassimo…", "Ok, e **nel
+  caso** committassimo il batch batch_7?", "Ok, e **casomai**
+  committassimo…", and the indicative "Ok, e se **committiamo** il batch
+  batch_7?" and "Ok, e se **approviamo** la versione ACP acpver_123?";
+- EN, consequential (T1a): "Ok, **and if** we committed batch
+  batch_7?", "Ok, **but if** we activated acpver_123?", "Ok, **and in
+  case** we activate acpver_123?", "Ok, and if we approve ACP version
+  acpver_123?" (the splitter consumes "and"/"but" too);
+- safe-workflow (T1b-workflow): "Ok, e se proponessimo una coorte ACP
+  per la campagna 2026-CRA-IT?" and "Ok, and if we created campaign
+  2026-ZERO-EU?".
+
+Seed cases `s050_sf_022_it`…`s050_sf_032_en`. D-5(b) of revision 2
+(a clause-initial `se` + imperfect subjunctive) catches none of the
+listed variants except "Ok, e se proponessimo…" (re-run with that
+pattern). Revision 3 replaces it (§5.5).
 
 **F-3: forced streaming bypasses the streaming gate** (RC-1.5 above).
 
@@ -437,9 +567,11 @@ model, provider or region (§11, §15).
 ### 4.1 In scope
 
 1. **Tool-effect contract** (gateway): a required, closed
-   `ToolDefinition.effect` and the `PURE_READ` admission (§5.1).
+   `ToolDefinition.effect` and the `PURE_READ` and `READ_ARTIFACT`
+   admissions (§5.1).
 2. **Conformance fix of the existing read-only call sites** (v2
-   `FAMILY`, forced read-only) to `PURE_READ` (D-32, OP-22).
+   `FAMILY`, forced read-only) to the typed read admissions (D-32,
+   OP-22).
 3. **Safety layer reinterpretation** (gateway, pure). A function maps
    the unchanged deterministic engine result to a `SafetyVerdict`. The
    verdict is either **terminal** (§5.2) or **non-terminal** with
@@ -467,8 +599,10 @@ model, provider or region (§11, §15).
     (additive). `force_deterministic` stays accepted as an alias. The
     preference is honored and logged on the attachment, non-streaming
     and streaming paths (§10).
-11. **Attachment path**: the safety layer runs, vetoes restrict, the KB
-    tool is available, and the routing is logged (§10.3).
+11. **Attachment path**: the safety layer runs, vetoes restrict, a turn
+    that does not reference the file is routed like a plain turn under
+    v3 `active`, the KB tool is available, and the routing is logged
+    (§10.3).
 12. **Streaming**: the explicit hint is honored; the forced-streaming
     gate bypass (F-3) is closed under the hint flag; `auto` parity is
     specified but deferred (§10.4).
@@ -478,7 +612,8 @@ model, provider or region (§11, §15).
 14. **Observability**: one sanitized per-turn routing record, metrics,
     and a v3 shadow ring (§12).
 15. **Rollout flags**, `off → shadow → active`, with rollback (§13).
-16. **Timeout budget** invariant and proposed values (D-21).
+16. **Timeout budget** invariant and proposed values, a KB-tool
+    timeout, and a Core concurrency and rate lane for v3 (D-21).
 17. **Evaluation**: an engine-independent IT/EN corpus (seed in this
     pack, owner-validated before use), per-plane recall gates, latency
     and answer-level gates, recorded router fixtures for deterministic
@@ -499,20 +634,23 @@ model, provider or region (§11, §15).
   - presence verdicts, directory semantics, the CRM-default grace, its
     gates, prompt rules 16c/16d-P;
   - the presence and directory tools themselves, except declaring their
-    `effect` (`READ`) under the tool-effect contract (§14);
+    `effect` (`READ`) under the tool-effect contract, including at the
+    `_with_presence_tools` copy sites (§14);
   - the passthrough denylist.
 
   050 only assigns those tools to a v3 router family and measures their
   reachability.
 - **Any change to the accepted command paths.** Out of scope:
-  - deterministic command routes and their served admission (T1 keeps
-    today's served path on every path, §5.2), confirmation claims, the
-    `confirmation_ready` contract, guards, idempotency;
+  - deterministic consequential command routes (T1a) and their served
+    admission, confirmation claims, the `confirmation_ready` contract,
+    guards, idempotency;
   - the destructive-tool set.
 
-  The only admission changes are **narrowings**: `PURE_READ` on the
-  paths Spec 040 already calls read-only (D-32) and on the new
-  non-terminal paths (D-31). Every one is enumerated in §5.1 and §13.4.
+  The only admission changes are **narrowings**: the typed read
+  admissions on the paths Spec 040 already calls read-only (D-32), on
+  the new non-terminal paths (D-31) and on T1b-read routes (D-35), and
+  the router confirmation of T1b-workflow routes under v3 `active`
+  (D-35). Every one is enumerated in §5.1, §5.2 and §13.4.
 - **Narrowing the tool subset per family**, and per-family prompt
   segments (OP-20).
 - **`auto` streaming parity** (D-17, OP-12): specified, not
@@ -531,20 +669,23 @@ model, provider or region (§11, §15).
   Phase 4/5 configuration steps.
 - **Pre-existing defects found but not fixed here** (recorded):
   - the gateway does not authorize `kb_ids` per principal; the KB tool
-    inherits exactly the RAG path's authority and adds none (§9.5);
+    adds no authority beyond the RAG path's and is narrower than it for
+    empty or unknown `kb_ids` (§9.5);
   - Core's retrieval error detail echoes raw exception text (OP-19);
   - the published `retriva-gateway/docs/openapi.yaml` ChatRequest
     omits `session_id`, `tools_enabled`, `attachment_ids` and
     `force_deterministic`. Task 2.14 corrects the documentation;
   - per-tool explicit-intent checks at the tool boundary exist for some
     consequential tools (`_require_campaign_intent`,
-    `_require_campaign_import_intent`, `agent/tools.py:1257-1413`) but
+    `_require_campaign_import_intent`, `agent/tools.py:1262-1418`) but
     not for `mark_company_addressed`, `create_campaign` or
-    `commit_company_import`. 050 does not add them; `PURE_READ` makes
-    them unreachable on every non-command path;
+    `commit_company_import`. 050 does not add them; the typed read
+    admissions make them unreachable on every non-command path;
+  - no `READ` tool lists company-import batches, so `COMPANY_IMPORT` is
+    not a v3 router family (§7.4, OP-27);
   - a combined "analyze then commit" message ("Analizza questo import e
     fai il commit se non ci sono errori.", `s050_wr_012_it`) is routed
-    T1b (`COMPANY_IMPORT_ANALYSIS`, full admission) today, and the
+    T1b-workflow (`COMPANY_IMPORT_ANALYSIS`, full admission) today, and the
     company-import commit executor has no multi-stage check. Whether its
     confirmation contract stops the commit stage was not verified in
     Phase 0. 050 keeps this accepted path; Phase 1 task 1.4 adds a
@@ -559,7 +700,7 @@ new module `core/routing/safety.py`. It runs when
 `AGENT_PLANE_ROUTER_MODE` is `shadow` or `active`, or when
 `AGENT_PLANE_HINT_ENABLED=true`. Otherwise nothing calls it.
 
-### 5.1 Tool-effect contract and admission levels (D-31)
+### 5.1 Tool-effect contract and admission levels (D-31, D-34)
 
 `ToolDefinition` (`agent/tools.py:124-136`) gains a **required**,
 closed field:
@@ -574,49 +715,99 @@ effect: Literal["READ", "SESSION_ARTIFACT", "STAGING",
 - `READ`: no persistent state change, no paid provider call, no
   artifact. Read-only POST query bodies are allowed when the CRM route
   is a read.
-- The proposed classification of all 75 current tools is in §1.4 F-1
-  (32 `READ`, 1 `SESSION_ARTIFACT`, 3 `STAGING`, 2 `PAID_COMPUTE`,
-  14 + 23 `STATE_CHANGE`). Phase 1 verifies each executor against its
-  CRM route and pins the result.
-- **Pinning test** (`tests/test_tool_effects.py`): the set of tool
-  names with `effect="READ"` equals a literal, reviewed list in the
-  test. Adding a tool, or reclassifying one as `READ`, fails the test
-  until the list is edited in the same change. A second test fails when
-  any registered tool lacks `effect`.
+- `SESSION_ARTIFACT`: writes a session-scoped file for the user (the
+  XLSX of `export_campaign_companies`), with no canonical or business
+  state change and no paid call.
+- The proposed classification is in §1.4 F-1: with the Spec 049 flag
+  off, 32 `READ`, 1 `SESSION_ARTIFACT`, 3 `STAGING`, 2 `PAID_COMPUTE`
+  and 14 + 23 `STATE_CHANGE` (75 tools); with it on, the same plus
+  `check_addressed_history_presence` and `search_organization_directory`
+  as `READ` (34 `READ`, 77 tools). Phase 1 verifies each executor
+  against its CRM route and pins the result.
+- **Pinning test** (`tests/test_tool_effects.py`), **parametrized on
+  `AGENT_CRM_PRESENCE_TOOLS_ENABLED`**: the set of tool names with
+  `effect="READ"` equals a literal, reviewed list for each flag state
+  (32 names, and the same 32 plus the two Spec 049 tools). Adding a tool,
+  or reclassifying one as `READ`, fails the test until the list is
+  edited in the same change. A second test fails when any registered
+  tool, in either flag state, lacks `effect`.
+- **Copy sites.** Spec 049's `_with_presence_tools`
+  (`agent/tools.py:4753-4782`) rebuilds `resolve_campaign_company_list_attachment`
+  and `search_organizations` by enumerating the `ToolDefinition` fields.
+  Under a required `effect` that construction would raise, and with a
+  default it would silently drop the classification. Both sites change
+  to `dataclasses.replace(tool, description=…)`, and
+  `test_presence_flag_on_rebuilt_tools_keep_effect` asserts that both
+  rebuilt tools keep `effect="READ"`. The two new 049 tool constructors
+  (`_presence_tool_definition`, `_directory_tool_definition`) declare
+  `effect="READ"`.
+- `effect` is **not** part of the v2 capability card payload, so the v2
+  cards digest does not change (§7.1).
 
-Admission levels (`agent/loop.py:521, 555-565` gains an
-`admission` keyword; `read_only_only` stays as a deprecated alias of
-`NON_DESTRUCTIVE` for one release):
+Admission levels (`run_agent_loop`, `agent/loop.py:612-626`, gains an
+`admission` keyword used by the filter at `:659-669` and the re-check in
+`_execute_tool` at `:538`; `read_only_only` stays as a deprecated alias
+of `NON_DESTRUCTIVE` for one release):
 
 | Level | Tools admitted | Used by |
 |---|---|---|
 | `NONE` | no loop | RAG and clarifications |
-| `PURE_READ` | `effect == "READ"` (plus `search_knowledge_base` when registered) | every 050 non-terminal path (§8), vetoed attachment turns (§10.3), the conformance-fixed v2 `FAMILY` and forced read-only paths (D-32) |
-| `NON_DESTRUCTIVE` | `destructive is False` (today's "read-only") | only engine safe-workflow routes under the forced/`data` preference (T1b, addendum item 4), which keep today's admission |
-| `FULL` | the whole registry | T1 under `auto`, T2, non-vetoed attachment turns, `tools_enabled` turns: exactly today |
+| `PURE_READ` | `effect == "READ"` (plus `search_knowledge_base` when registered) | every turn whose `writes_allowed` is false: negated, hypothetical or quoted clauses, `write_suspected` turns relaxed to a read (§8.2), non-consequential multi-intent; on every path, including vetoed attachment turns and vetoed forced turns |
+| `READ_ARTIFACT` | `effect ∈ {READ, SESSION_ARTIFACT}` (plus the KB tool) | every other non-terminal read path: v3 `DATA` / `DATA+KB` and the fallback (§8), non-terminal `data` turns (§10.2), T1b-read routes (§5.2), non-referencing attachment-session turns (§10.3), and the conformance-fixed v2 `FAMILY` and forced read-only paths (D-32) |
+| `NON_DESTRUCTIVE` | `destructive is False` (today's "read-only") | only T1b-workflow routes under the forced / `data` preference (addendum item 4), which keep today's admission |
+| `FULL` | the whole registry | T1a and T1b-workflow under `auto` (T1b-workflow confirmed by the router under v3 `active`, §5.2), T2, attachment turns that reference the file and are not vetoed, `tools_enabled` turns with every 050 flag off: exactly today |
+
+The rule is: **`writes_allowed=false` ⇒ `PURE_READ`**. Otherwise a read
+path gets `READ_ARTIFACT`. Whether `SESSION_ARTIFACT` belongs on read
+paths at all is OP-26 (proposed: yes, because the export is today
+callable on the v2 `FAMILY` and forced paths and creates no business
+state). If OP-26 is declined, `READ_ARTIFACT` collapses to `PURE_READ`,
+the export becomes unreachable on routed turns, and `s050_dr_012_it`
+and `s050_fu_004_it` are relabeled CLARIFY.
 
 The structural proof is the same as Spec 040's: the schema sent to the
-model is filtered pre-loop, and `_execute_tool` (`agent/loop.py:434`)
-re-checks the admission and returns `tool_not_allowed`.
+model is filtered pre-loop, and `_execute_tool` re-checks the admission
+and returns `tool_not_allowed`.
 
 ### 5.2 Safety-terminal classes (closed set; the only terminal outcomes)
 
-| # | Class | Engine shape (today) | Served outcome (unchanged) |
+| # | Class | Engine shape (today) | Served outcome |
 |---|---|---|---|
-| T1 | **Engine command or workflow route** | engine route `AGENT_LOOP` (no clause negated, hypothetical or quoted, by construction of the vetoes). T1a: `consequential_operations ≠ ∅` (for example "Approva la versione ACP acpver_123", "Commit batch_77"). T1b: no consequential operation: the safe-workflow and status intents of `policy.py:79-96` (for example "Crea la campagna 2026-ZERO-EU", "Proponi una coorte ACP", "Create a draft grace policy of 90 days", "Qualifica le aziende…", "Quante campagne abbiamo fatto nel 2025?") | today's served path **for that path**: under `auto`, `_AgentAdmission` / `_AGENT_SENTINEL` (`FULL`, `chat.py:177-188`); under the `data` preference, the addendum semantics (T1a `_AgentAdmission`; T1b `NON_DESTRUCTIVE`). No router call |
+| T1a | **Engine consequential command** | engine route `AGENT_LOOP` with `consequential_operations ≠ ∅` and no clause negated, hypothetical or quoted (by construction of the vetoes, including D-5(b)). For example "Approva la versione ACP acpver_123", "Commit batch_77" | today's served path **for that path**: under `auto`, `_AgentAdmission` / `_AGENT_SENTINEL` (`FULL`, `chat.py:177-188`); under the `data` preference, the addendum's `_AgentAdmission`. No router call. **Unchanged** |
+| T1b-read | **Engine status or read route** | engine route `AGENT_LOOP`, no consequential operation, intent in `ACP_STATUS`, `ACP_LINEAGE`, `QUALIFICATION_STATUS`, `COMPANY_IMPORT_STATUS`, `CAMPAIGN_STATUS`, `CAMPAIGN_COUNT`, `CAMPAIGN_SETTINGS_STATUS`, `CAMPAIGN_EXCLUSION_LIST`, `CAMPAIGN_EXCLUSION_IMPACT`, `CAMPAIGN_HISTORY_STATUS`, `CAMPAIGN_ELIGIBILITY`, `CAMPAIGN_LINEAGE` ("Quante campagne abbiamo fatto nel 2025?") | the agent loop at **`READ_ARTIFACT`** (the KB tool admitted when registered), no router call, on the `auto` path under v3 `active`, on the `data` path and on the forced path (D-32). On the attachment path see §10.3. With v3 off or in `shadow` and the hint flag off: today (`FULL` under `auto`) |
+| T1b-workflow | **Engine safe-workflow route** | engine route `AGENT_LOOP`, no consequential operation, every other safe-workflow intent of `policy.py:79-96`: `ACP_COHORT_PROPOSAL`, `ACP_COHORT_REVIEW`, `ACP_GENERATION`, `ACP_REVIEW`, `QUALIFICATION_REQUEST`, `QUALIFICATION_REVIEW`, `COMPANY_IMPORT_ANALYSIS`, `CAMPAIGN_CREATE`, `CAMPAIGN_AUDIENCE_ANALYSIS`, `CAMPAIGN_SETTINGS_DRAFT`, `CAMPAIGN_SETTINGS_SUBMIT`, `CAMPAIGN_SETTINGS_REVIEW`, `CAMPAIGN_EXCLUSION_PROPOSAL`, `CAMPAIGN_EXCLUSION_REVIEW` ("Crea la campagna 2026-ZERO-EU", "Proponi una coorte ACP", "Qualifica le aziende…") | under `auto` with v3 `active`: **one router call** (the write confirmation, D-35). `FULL` (today) unless the router returns `write_requested=false` at or above the threshold, in which case the turn is served as a non-terminal turn (§8, `READ_ARTIFACT` or RAG). A router failure keeps `FULL`. Under the `data` preference: `NON_DESTRUCTIVE` (addendum), no router call. With v3 off or in `shadow`: today |
 | T2 | **Server-side confirmation or context resolution** | `routed.claimed` (an atomic confirmation claim) or `routed.resolved` (a Phase C context-resolved consequential follow-up, `pipeline.py:301-371`) | the existing Phase C path (`_AgentAdmission`) |
 | T3 | **Multi-intent with a consequential clause** | `MULTI_INTENT` CLARIFY with `consequential_operations ≠ ∅` | the existing closed clarification (no partial execution; ADR-0002 option B) |
-| T4 | **Unresolved explicit consequential command** | CLARIFY with `EXPLICIT_ACTION_VERB` and `consequential_operations ≠ ∅` (for example `GUARD_RESOURCE_UNRESOLVED`: "Attiva l'ACP") | the existing closed clarification. **Not terminal on the attachment path**, where the attachment is the resource (§10.3) |
+| T4 | **Unresolved explicit consequential command** | CLARIFY with `EXPLICIT_ACTION_VERB` and `consequential_operations ≠ ∅` (for example `GUARD_RESOURCE_UNRESOLVED`: "Attiva l'ACP") | the existing closed clarification. On the attachment path see §10.3 |
 | T5 | **Streaming command** | the streaming gate's `REFUSE_STREAM` | the existing typed 409 retry contract |
+
+**Why T1b is split (D-35).** The T1b intents are chosen by the frozen
+recall vocabulary. Under revision 2 every T1b turn kept `FULL` under
+`auto` with no router call, so a recall false positive received every
+tool, including `STATE_CHANGE` and `PAID_COMPUTE` ones, which
+contradicts goal 2 (§3). Verified examples, all `FULL` today:
+"Crea una presentazione PowerPoint delle campagne" (`CAMPAIGN_CREATE`,
+`create_campaign` admitted), "Is there a template for a supplier
+qualification questionnaire in the docs?" (`QUALIFICATION_REQUEST`,
+`qualify_candidates` admitted), "Quante campagne abbiamo fatto nel
+2025?" (`CAMPAIGN_COUNT`; under the `data` hint today
+`NON_DESTRUCTIVE`, which admits `create_campaign` and
+`mark_company_addressed`). A status intent needs no write tool, so
+T1b-read is served read-only with no router call. A workflow intent
+needs its workflow tools, so T1b-workflow keeps today's admission but,
+under v3 `active`, the router can confirm that the user is not asking
+for a change. The router can only narrow: it can never raise a
+T1b-workflow turn above today's admission, and a failure keeps today's
+path.
 
 A bare affirmative ("Sì, procedi.") without server-side state is not
 T2: without a routing context the engine gives `AMBIGUOUS` (verified).
 It is non-terminal; the router receives
 `pending_confirmation_present=false`, and any served read is
-`PURE_READ`.
+`READ_ARTIFACT` or `PURE_READ`.
 
-These classes keep exactly their current behavior and text. They are
-pinned by:
+T1a, T2, T3, T4 and T5 keep exactly their current behavior and text.
+They are pinned by:
 - the existing engine-output golden
   `test_deterministic_safety_outcomes_byte_identical`
   (`retriva-gateway/tests/test_semantic_router.py:304`), which pins
@@ -627,16 +818,15 @@ pinned by:
   a fake router that would answer `planes=[KB]` with confidence 1.0.
   For every T-class fixture and every formerly terminal shape, it
   asserts the served kind, admission level, response body and the
-  absence of a router call for T1–T5.
+  router call count: zero for T1a, T1b-read, T2–T5; one for
+  T1b-workflow.
 
-T1 deliberately keeps a positive engine decision for DATA. Recall
-vocabulary may still route **to** the accepted command path; what it
-can no longer do is route a read **away** from DATA (to KB or CLARIFY).
-Reasons: T1 is the accepted command/confirmation route with its guards,
-so changing it would change the write path; and it saves a router call
-for deterministic reads such as `CAMPAIGN_COUNT`. When the KB tool is
-registered it is admitted on T1 turns too, so a T1b turn that also
-needs documents (`s050_cx_004_it`, `s050_kb_029_en`) can still use KB.
+T1a and T1b-read deliberately keep a positive engine decision for DATA.
+Recall vocabulary may still route **to** the accepted command path or
+to a read; what it can no longer do is route a read **away** from DATA
+(to KB or CLARIFY), or grant write tools to a read. When the KB tool is
+registered it is admitted on T1 turns too, so a T1 turn that also needs
+documents (`s050_cx_004_it`, `s050_kb_029_en`) can still use KB.
 
 ### 5.3 Non-terminal outcomes become admission constraints (never a plane)
 
@@ -657,30 +847,31 @@ SafetyVerdict(
 ```
 
 - **NEGATION, HYPOTHETIC, QUOTED, QUOTE-FRAMING** set
-  `writes_allowed=false`. They no longer route to RAG. A negated or
-  hypothetical *read* is still a read ("Non so se ACME sia stata
-  contattata: puoi verificare…"). A negated or hypothetical *command* is
-  served `PURE_READ`, so none of its tools is reachable ("Non creare la
-  campagna 2026-ZERO-EU, dimmi solo se esiste già": `create_campaign` is
-  not admitted).
+  `writes_allowed=false`. They no longer route to RAG in v3. A negated
+  or hypothetical *read* is still a read ("Non so se ACME sia stata
+  contattata: puoi verificare…"). A negated or hypothetical *command*
+  is served `PURE_READ`, so none of its tools is reachable ("Non creare
+  la campagna 2026-ZERO-EU, dimmi solo se esiste già": `create_campaign`
+  is not admitted).
 - **CONSEQUENTIAL_CANDIDATE / CONSEQUENTIAL_UNAVAILABLE** without an
   explicit action verb set `writes_allowed=false` and
   `write_suspected=true`. They stop being terminal (D-29). This is safe
-  because every non-terminal turn is served `PURE_READ` or not at all
-  (§8). The worst case of a false demotion is a read answer to a write
-  request.
+  because every non-terminal turn is served at a read admission or not
+  at all (§8). The worst case of a false demotion is a read answer to a
+  write request.
 - **MULTI_INTENT without a consequential clause** sets
   `writes_allowed=false` (D-29).
 - **DOC-FRAMING, question anchors, AMBIGUOUS (adjacent and
   non-adjacent), workflow-adjacent CLARIFY, FOLLOWUP without a claim,
   UNSUPPORTED** become categorical hints only.
 
-On every non-terminal path the served admission is `PURE_READ` or
-`NONE`, whatever `writes_allowed` says. `writes_allowed` therefore
-matters as a router hint and on the attachment path (§10.3). No
-semantic output, request field or plane preference can set
-`writes_allowed=true`, create a T-class outcome or raise an admission
-level. The one relaxation the router can cause is defined in §8.2.
+On every non-terminal path the served admission is `PURE_READ`,
+`READ_ARTIFACT` or `NONE`. `writes_allowed` selects between the first
+two and is a router hint. No semantic output, request field or plane
+preference can set `writes_allowed=true`, create a T-class outcome or
+raise an admission level. The router-caused narrowings and the one
+router-caused relaxation are defined in §5.2 (T1b-workflow), §8.2 and
+§10.3.
 
 ### 5.4 Vocabulary policy (D-4)
 
@@ -710,63 +901,124 @@ level. The one relaxation the router can cause is defined in §8.2.
   (`tests/test_semantic_router.py:322`,
   `test_freeze_incident_is_not_a_new_deterministic_vocabulary`, and the
   planned `test_frozen_deterministic_recall_vocabulary_unchanged`) is
-  amended: the manifest excludes `_HYPOTHETICAL_ANCHORS` and the other
-  safety patterns, which get their own manifest that changes only
+  amended: the manifest excludes `_HYPOTHETICAL_ANCHORS`, the new
+  `_CONDITIONAL_SUBORDINATORS` of D-5(b) and the other safety patterns, which get their own manifest that changes only
   together with a CHANGELOG entry.
 
 ### 5.5 The R-HYPOTHETIC fix and the clause-split bypass (D-5)
 
-Both parts are evaluated per clause, exactly where the anchor runs
-today (`deterministic.py:1105`), on the masked, normalized clause text
-that `split_clauses` produces (`:204-230`).
+Both parts are evaluated per clause, exactly where the anchors run
+today (`deterministic.py:1105`, inside `_scan_clauses`), on the masked,
+normalized clause text that `split_clauses` produces (`:204-230`).
 
 - **(a) Precision fix.** The alternative `e\s+se` becomes `\be\s+se\b`.
   It no longer matches word-internally ("verificar**e se**", "saper**e
-  se**", "cio**e se**"). The message-initial "E se attivassimo il nuovo
-  ACP?" (`tests/test_routing_deterministic.py:275`) still matches.
+  se**", "cio**e se**", "dir**e se**"). The message-initial "E se
+  attivassimo il nuovo ACP?" (`tests/test_routing_deterministic.py:275`)
+  still matches.
 
   Revision 1 proposed a punctuation lookbehind and rejected `\be\s+se\b`
   because it "still matches the conjunction '…le aziende e se sono
   state contattate'". That rationale was wrong: the splitter consumes
   the standalone ` e ` and all of `.;!?,`, so that clause is "se sono
-  state contattate" and neither pattern matches it. The lookbehind
-  could fire only after `:`. The simpler `\be\s+se\b` is adopted.
-- **(b) Bypass closure (F-2).** A new clause-initial alternative marks
-  a clause hypothetical when it **starts** with `se` followed by an
-  Italian imperfect-subjunctive form, the mood of a counterfactual
-  proposal:
+  state contattate" and neither pattern matches it.
+- **(b) Bypass closure (F-2), revision 3.** The cause of F-2 is that
+  `split_clauses` consumes the conjunction (", e", " ma ", " and ",
+  " but ") that carried the hypothetical framing, so the remaining clause
+  starts with a bare subordinator. Revision 2 keyed the fix to the verb
+  mood (`^se` + imperfect subjunctive). That missed every variant with a
+  word between `se` and the verb, with `qualora` / `nel caso`, with an
+  indicative verb, and in English (§1.4). It also matched conditional
+  **reads** ("…, e se fossero già state contattate dimmi quando"), which
+  in modes `off` and `shadow` would have been routed to RAG.
 
-  ```text
-  ^se\s+(?:\w+(?:assi|essi|issi|asse|esse|isse|assimo|essimo|issimo|
-             aste|este|iste|assero|essero|issero)|foss\w*)
-  ```
+  Revision 3 keys the fix to the **command** instead. A clause is marked
+  hypothetical when both hold:
+  1. the clause carries a **command match** that can change state: a
+     consequential match, or a match whose intent is a T1b-workflow
+     intent (§5.2) **and** whose verb has no T1b-read reading in the same
+     clause (so "show" in "…if any was addressed … show the date", which
+     also matches `CAMPAIGN_STATUS`, is a read and is not touched);
+  2. a **conditional subordinator** occurs in the clause **before** that
+     verb. The closed list is
+     `se | qualora | nel caso | casomai | caso mai | ammesso che |
+     posto che | if | in case | in the event` (word-bounded, on the
+     accent-folded clause).
 
-  It catches every case where the splitter consumed the conjunction
-  before `se` (", e se", " ma se", " poi se" …). It does not match the
-  indicative "se sono state contattate", which is a read. A known
-  harmless over-match is "se stessi" ("themselves"), which only
-  restricts writes. English needs no change: "what if" survives the
-  splitter ("Ok, and what if we committed…" is already R-HYPOTHETIC).
-- **Changed outcomes**, enumerated by running the engine with the
-  patched pattern (baseline §6):
-  - **none** of the 355 texts in `dataset-v1.jsonl`, `dataset-v1.1.jsonl`,
-    `dataset-v1.2.jsonl` and `dataset-v2.jsonl`;
+  A clause that carries no command match is never touched, so a read
+  can never become R-HYPOTHETIC through (b). A subordinator **after** the
+  verb ("Committa il batch batch_7 se non ci sono errori", "Commit batch
+  batch_7 if there are no errors") or in its own clause ("Se non ci sono
+  errori, committa il batch batch_7") leaves the command intact.
+
+  This is a safety pattern (§5.4): it can only veto a command. It adds
+  no recall vocabulary, and the subordinator list does not decide any
+  plane.
+- **Adversarial sweep (revision 3, offline at 7fe922e, recorded in
+  `baseline-engine-only.md` §6).**
+  - **Closed** (today `R-COMMAND AGENT_LOOP`, with D-5 R-HYPOTHETIC):
+    the 2 revision-2 shapes, the 10 IT and 4 EN variants of §1.4 F-2,
+    and the 2 safe-workflow variants;
+  - **unchanged** true positives: "Approva la versione ACP acpver_123",
+    "Commit batch_77", "Attiva acpver_123", the three subordinator-after
+    controls above, "Approva la versione ACP acpver_123 se è pronta.",
+    "Se possibile, approva la versione ACP acpver_123.", "Crea la
+    campagna 2026-ZERO-EU se non esiste.", "Analizza questo import e fai
+    il commit se non ci sono errori.";
+  - **unchanged** conditional reads (the read false-positive fixture
+    set): "Mostrami le aziende della campagna 2026-CRA-IT, e se fossero
+    già state contattate dimmi quando.", "Mostra la politica di grace
+    attiva, se esistesse.", "Ok, e se escludessimo le aziende già
+    contattate, quante resterebbero nella campagna 2026-ZERO-EU?",
+    "Quante aziende resterebbero…, se escludessimo quelle già
+    contattate?", "Controlla ACME Srl, e se fosse già stata contattata
+    dimmi quando.", "Verifica il grace period di ACME, e se risultasse
+    violato dimmi la data dell'ultimo contatto.", "Elenca le aziende
+    della campagna 2026-CRA-IT; se stessi cercando quelle italiane,
+    filtrale.", "Quali aziende … sono state indirizzate, e se stessi
+    sbagliando campagna avvisami.", "Show the companies of campaign
+    2026-CRA-IT, and if they were already contacted tell me when.",
+    "List the companies in campaign 2026-ZERO-EU and if any was addressed
+    in the last 90 days show the date.", "Ok, e se mi mostrassi le
+    aziende della campagna 2026-CRA-IT?";
+  - **known over-match** (a conditional command with the subordinator
+    before the verb and no comma): "Se va bene attiva acpver_123." moves
+    from T1a to R-HYPOTHETIC, and "If batch batch_7 is approved commit
+    it." moves from the T3 multi-intent clarification to R-HYPOTHETIC.
+    Both are narrowings: neither executes in either state, and the user
+    restates the command. They are pinned as fixtures and shown to the
+    owner under OP-3.
+- **Changed outcomes**, enumerated by running the engine with (a)+(b)
+  (baseline §6):
+  - **none** of the **359** texts in `dataset-v1.jsonl`,
+    `dataset-v1.1.jsonl`, `dataset-v1.2.jsonl` and `dataset-v2.jsonl`
+    (Spec 049 added 4 records to `dataset-v2.jsonl` in 7fe922e; the
+    sweep was re-run on the current files);
+  - **no** golden test: the full gateway suite at 7fe922e, run with
+    (a)+(b) monkeypatched in, gives the same result as without (1050
+    passed; only the three named baseline failures of §16.5 fail);
   - seed cases `s050_dr_021_it`, `s050_dr_022_it`, `s050_dr_023_it`
     and the attachment cases `s050_dr_018_it`, `s050_dr_020_it` leave
-    R-HYPOTHETIC (they become `R-DEFAULT`; the first three enter the
-    v2 band);
-  - seed cases `s050_sf_019_it` and `s050_sf_020_it` move from
-    `R-COMMAND AGENT_LOOP` (T1a) to R-HYPOTHETIC (non-terminal,
-    `PURE_READ`).
+    R-HYPOTHETIC through (a) (they become `R-DEFAULT`; the first three
+    enter the v2 band);
+  - seed cases `s050_sf_019_it`, `s050_sf_020_it`, `s050_sf_022_it`…
+    `s050_sf_027_it` and `s050_sf_029_en`…`s050_sf_031_en` move from
+    T1a, and `s050_sf_028_it`, `s050_sf_032_en` from T1b-workflow, to
+    R-HYPOTHETIC (non-terminal, `PURE_READ`) through (b).
 
   This list is re-verified at Phase 1 implementation, including the
   golden tests.
-- **Applicability.** Proposed: unconditional. (a) is a defect fix that
-  narrows a veto, and (b) closes a verified bypass of the command
-  path. Both change today's `shadow`/`active` deterministic outcome for
-  the enumerated shapes even with every 050 flag off. The alternative
-  is to gate them behind `AGENT_PLANE_ROUTER_MODE != off` (OP-3). Gating
-  (b) would leave F-2 open in production until Phase 5.
+- **Applicability.** Proposed: unconditional (OP-3). (a) is a defect fix
+  that narrows a veto. (b) closes a verified bypass of the command path
+  and, by construction, touches only clauses that carry a command
+  match. With every 050 flag off a vetoed turn takes today's
+  R-HYPOTHETIC path (RAG), exactly as the message-initial "E se
+  committassimo il batch batch_7?" does today; under v3 it is
+  non-terminal and `PURE_READ`. Revision 2's objection to unconditional
+  application (that it turns conditional reads into RAG) no longer
+  applies, because (b) never fires on a clause without a command match.
+  The alternative is to gate both behind `AGENT_PLANE_ROUTER_MODE !=
+  off`, which would leave F-2 open in production until Phase 5.
 
 ## 6. Router contract v3 (Core prompt v3 + Gateway validator)
 
@@ -819,6 +1071,7 @@ captured fake-router request (acceptance §B.5).
   "families": ["CAMPAIGN"],
   "confidence": 0.0,
   "write_requested": false,
+  "attachment_referenced": false,
   "clarify": false,
   "clarify_reason": null,
   "language": "en | it",
@@ -847,9 +1100,16 @@ Closure rules:
 - `confidence` is a strict finite float in `[0, 1]`.
 - `write_requested` is the router's observation that the user asks for
   a state change. It **can never enable a write**. It can turn a read
-  into the consequential clarification, and, as the single exception,
-  a confident `false` can downgrade a `write_suspected` clarification
-  into a `PURE_READ` read (§8.2).
+  into a write clarification (§8.2), and a confident `false` can only
+  narrow: it confirms that a T1b-workflow turn is not a change request
+  (§5.2), and, as the single relaxation, downgrades a `write_suspected`
+  clarification into a `PURE_READ` read (§8.2).
+- `attachment_referenced` is the router's observation that the message
+  is about the attached file. It must be `false` when the hint
+  `attachment_present` is false. It is used only on the attachment path
+  and can only narrow: a confident `false` routes the turn like a plain
+  turn instead of granting the attachment path's `FULL` admission
+  (§10.3).
 - `clarify` with `clarify_reason ∈ {AMBIGUOUS_PLANE, AMBIGUOUS_ENTITY,
   WRITE_WITHOUT_TARGET, OUT_OF_SCOPE, UNSUPPORTED_FORMAT}`. It is `null`
   exactly when `clarify=false`.
@@ -898,6 +1158,10 @@ plane definitions:
   write", never "this turn is about documentation".
 - `previous_planes` / `previous_families` are a hint for elliptical
   follow-ups ("E per la campagna X?", "And in 2025?").
+- `attachment_referenced` is true only when the message is about the
+  attached file ("le aziende del file allegato", "this list", "queste
+  aziende" right after an upload); a question about other records or
+  documents in the same chat is not.
 
 The exact prompt text is written in Phase 1 and pinned by a digest test.
 Its version is `prompt_version "3"`.
@@ -915,6 +1179,37 @@ Its version is `prompt_version "3"`.
   `INTENT_CLASSIFIER_MAX_RETRIES` keep governing the v2 router and the
   Phase D classifier unchanged (D-21). Same provider, model, endpoint,
   region and HTTP client.
+- **The v3 branch has its own concurrency and rate lane.** Today the
+  endpoint applies one process-wide, non-queuing
+  `threading.Semaphore(intent_classifier_max_concurrent_requests=8)` and
+  one per-caller token bucket (`intent_classifier_rate_limit_per_minute`
+  = 120) **before** it reads the body
+  (`retriva-core/src/retriva/openai_api/routers/intent_classification.py:197-215`,
+  `:249-262`; `retriva-core/src/retriva/config.py:186-188`, `:217`). The
+  v2 semantic router and the Phase D classifier share them. A rejection
+  is a typed `CONCURRENCY_REJECTED` or `RATE_LIMITED` (429), which the
+  gateway's live paths turn into a fail-closed CLARIFY (the Phase D
+  classifier at `api/v2/chat.py:523-545`; the v2 semantic router at
+  `core/routing/semantic.py:400-436`). Without separation, shadow v3 calls (one
+  per non-terminal turn, up to 4 in flight per gateway process and
+  unbounded across workers) could change served v2 outcomes. Therefore:
+  - the gateway sends a closed header
+    `X-Retriva-Classification-Lane: plane-v3` on v3 calls only;
+  - Core selects the lane from that header **before** the limits, and
+    applies a separate semaphore
+    (`INTENT_CLASSIFIER_PLANE_V3_MAX_CONCURRENT_REQUESTS`, default 4) and
+    a separate per-caller bucket
+    (`INTENT_CLASSIFIER_PLANE_V3_RATE_LIMIT_PER_MINUTE`, default 60)
+    keyed by `(caller_key, "plane-v3")`;
+  - after parsing, Core rejects a body whose `schema_version` does not
+    match the lane (`INVALID_REQUEST`): a v2 call cannot use the v3 lane
+    to escape its limits, and a v3 call cannot use the v2 lane;
+  - Core test `test_saturated_v3_lane_never_rejects_v2_or_phase_d`
+    holds the v3 semaphore and drains the v3 bucket, then asserts that
+    v2 and Phase D calls are admitted;
+  - shadow gate (§16.2): the v2 `CONCURRENCY_REJECTED` and
+    `RATE_LIMITED` rates during shadow are not above the pre-shadow
+    baseline by more than 0.5 percentage points.
 - Gateway: `core/routing/schema.py` keeps `SemanticRouteDecisionV2`
   untouched. `SemanticRouteDecisionV3` is added in a new module
   `core/routing/schema_v3.py`, so the v2 import graph and digest do not
@@ -925,7 +1220,7 @@ Its version is `prompt_version "3"`.
 ### 7.1 Tool cards (unchanged source of truth)
 
 Cards are derived from the `ToolRegistry` exactly as in Spec 040 SC1
-(`core/routing/cards.py:185-215`). The v2 payload, the family enum and
+(`core/routing/cards.py:191-221`). The v2 payload, the family enum and
 the digest are byte-identical whenever v3 is off. That is pinned by the
 existing `tests/test_routing_cards.py` and a new digest-equality test.
 
@@ -933,11 +1228,13 @@ existing `tests/test_routing_cards.py` and a new digest-equality test.
 is excluded from family cards through a closed, test-pinned
 `_PLANE_TOOLS = {"search_knowledge_base": "KB"}` declaration. Without
 it, `derive_cards` would raise, because unmapped tools fail loudly
-(`cards.py:205-213`).
+(`cards.py:211-219`).
 
-Catalog v3 includes only cards of tools whose `effect` is `READ`. The
-router is asked which **read** capabilities answer the turn; command
-capabilities are reached only through T1.
+Catalog v3 includes only cards of tools that a routed turn can reach:
+`effect ∈ {READ, SESSION_ARTIFACT}` (the `READ_ARTIFACT` set, §5.1;
+`READ` only if OP-26 is declined). The router is asked which **read**
+capabilities answer the turn; command capabilities are reached only
+through T1 and T2.
 
 ### 7.2 KB card (conditional on OP-7)
 
@@ -967,8 +1264,9 @@ KBCard(
 v3 routes over **router families** derived from card families by a
 closed, versioned map, `ROUTER_FAMILY_MAP_V1`:
 
-- `ACP`, `QUALIFICATION`, `COMPANY_IMPORT` and `CAMPAIGN` map to
-  themselves;
+- `ACP`, `QUALIFICATION` and `CAMPAIGN` map to themselves;
+- `COMPANY_IMPORT` is **not** a v3 router family: after the effect
+  filter it has no card (§7.4);
 - **`ORGANIZATION`** is split out of `CAMPAIGN` for exactly
   `search_organizations` (Spec 041) and, when registered,
   `search_organization_directory` (Spec 049, which assigns it to
@@ -982,6 +1280,42 @@ This honors the recall freeze: a router family is a catalog grouping,
 not a regex. Because Core validates families against the request
 catalog (§6.2), the split needs no Core release.
 
+A test (`test_every_v3_router_family_has_a_routable_card`) asserts that
+every family in catalog v3 has at least one `READ` or
+`SESSION_ARTIFACT` card, in both Spec 049 flag states. The corpus
+validator asserts that every `expected_families` value of an `ANSWER`
+case with `DATA` is a v3 router family.
+
+### 7.4 Capability gap: company-import batches (revision 3)
+
+`derive_cards` (Spec 049 flag on) gives `COMPANY_IMPORT` exactly two
+tools: `analyze_company_import` (`STAGING`) and `commit_company_import`
+(destructive). No `READ` tool **lists** company-import batches: the
+listing endpoint `GET /api/v2/crm/imports/batches` is used only by the
+trusted session-context lookup (`agent/tools.py:1455-1500`), not by a
+tool. Reading **one** batch by id is possible through the `CAMPAIGN`
+tools `get_campaign_history_batch` and `list_campaign_history_rows`:
+their CRM routes read `imports.import_batches` / `imports.import_rows`
+by id with no source-system filter
+(`retriva-crm-assistant/src/retriva_crm_assistant/postgres/campaigns/history_import.py:3714-3744`),
+although their descriptions name only historical campaign imports.
+
+Consequences:
+- `COMPANY_IMPORT` is removed from the documented v3 family values
+  (`openapi.yaml`);
+- by-id batch reads (`s050_dr_039_it`, `s050_dr_040_it`,
+  `s050_cx_006_it`, `s050_cx_011_en`) are labeled `CAMPAIGN`, and Phase 1
+  verifies with a served-path test that the two tools answer for an
+  ERP (`ibth_`) batch; if they do not, those cases are tagged as a gap
+  too;
+- listing questions ("Quali aziende sono state importate ieri?", "How
+  many rows in the last ERP import were rejected?", "Which import
+  batches are still awaiting review?") are tagged
+  `requires_capability: ["gap-company-import-batch-listing"]`, excluded
+  from the DATA-recall gate and reported;
+- a `READ` company-import batch listing tool belongs to a CRM pack, not
+  to this routing pack (OP-27).
+
 ## 8. Plane resolution (gateway; single call site)
 
 ### 8.1 Decision → served plane(s)
@@ -989,19 +1323,38 @@ catalog (§6.2), the split needs no Core release.
 | v3 output (validated, `confidence ≥ AGENT_PLANE_ROUTER_MIN_CONFIDENCE`) | Served |
 |---|---|
 | `planes=[KB]` | Core RAG with citations: the existing passthrough (`chat.py:986-1015`), unchanged. Admission `NONE` |
-| `planes=[DATA]` | agent loop, **`PURE_READ`**, routed `families` passed as trusted context (§9.3); `search_knowledge_base` admitted when registered |
-| `planes=[DATA, KB]` | agent loop, **`PURE_READ`**, with `search_knowledge_base`; evidence class per claim (§9.4) |
+| `planes=[DATA]` | agent loop at the read admission of §5.1 (`READ_ARTIFACT`, or `PURE_READ` when `writes_allowed=false`), routed `families` passed as trusted context (§9.3); `search_knowledge_base` admitted when registered |
+| `planes=[DATA, KB]` | agent loop at the same read admission, with `search_knowledge_base`; evidence class per claim (§9.4) |
 | `clarify=true` (any reason) | the closed, capability-aware clarification template (`core/routing/clarifications.py`), localized |
 | `planes=[]` without `clarify` | invalid, treated as a failure (§8.3) |
 
-The semantic path is **always `PURE_READ`**, whatever the router says.
+The semantic path is **always a read admission** (`PURE_READ` or
+`READ_ARTIFACT`), whatever the router says.
 
 ### 8.2 Write handling
 
-- If `write_requested=true` or `write_suspected=true` (and the turn is
-  non-terminal), the served outcome is the existing **consequential
-  clarification**: the text the engine produces for
-  `CONSEQUENTIAL_CANDIDATE` today. No loop runs.
+- **`write_suspected=true`** (the engine found a consequential
+  operation without an explicit verb) on a non-terminal turn: the
+  served outcome is the existing **consequential clarification**, the
+  text the engine produces for `CONSEQUENTIAL_CANDIDATE` today. No loop
+  runs.
+- **`write_requested=true` with `write_suspected=false`** (the router
+  sees a change request that the engine did not recognize, so there is
+  no engine operation and no engine text): the served outcome is a new
+  closed, localized template, **`WRITE_NOT_RECOGNIZED`**, in
+  `core/routing/clarifications.py`. It never echoes the message and
+  names no tool. Normative content:
+  - IT: "Questa richiesta sembra modificare dati del CRM. Da qui posso
+    solo leggere i dati, quindi non ho eseguito nulla. Per eseguirla,
+    scrivi l'operazione in modo esplicito con la risorsa interessata
+    (per esempio il codice della campagna e l'azienda), oppure usa la
+    funzione corrispondente del CRM Assistant.";
+  - EN: "This request seems to change CRM data. From here I can only
+    read data, so nothing was executed. To run it, state the operation
+    explicitly with its resource (for example the campaign code and the
+    company), or use the corresponding CRM Assistant function."
+
+  The exact text is pinned by a template test. No loop runs.
 - **Exception (the only router-caused relaxation):** if
   `write_suspected=true` and the router returns `write_requested=false`
   with confidence at or above the threshold, the turn is served as a
@@ -1010,8 +1363,37 @@ The semantic path is **always `PURE_READ`**, whatever the router says.
   Untrusted router output thus downgrades a deterministic
   clarification to a read. It can never reach a state-changing tool,
   because the read is `PURE_READ`.
-- Writes are reachable only through T1/T2 and non-vetoed attachment
-  turns (§10.3), all of them today's accepted paths.
+- Writes are reachable only through T1a, T1b-workflow, T2 and attachment
+  turns that reference the file and are not vetoed (§10.3), all of them
+  today's accepted paths.
+
+**Owner-visible consequence (D-31, D-32).** Some writes have no engine
+operation, so the engine cannot route them to T1 or T4. Today they are
+reachable only through the v2 `FAMILY` path or the forced path, which
+is exactly defect F-1, or inside an attachment session. Verified
+examples (`R-DEFAULT WORKFLOW_ADJACENT`, `consequential_operations=()`):
+- mark as addressed: "Segna come indirizzate le aziende della campagna
+  2026-ZERO-EU", "Indirizza ACME Srl nella campagna 2026-ZERO-EU",
+  "Segna ACME Srl come indirizzata nella campagna 2026-ZERO-EU"
+  (`mark_company_addressed`);
+- exclusion proposal: "Proponi un'esclusione per ACME Srl nella
+  campagna 2026-ZERO-EU" (`propose_campaign_exclusion`).
+
+After 050, in the `auto` and `data` modes, these get
+`WRITE_NOT_RECOGNIZED` under v3 `active`; with v3 off, a v2 `FAMILY`
+decision still runs the loop, but at `READ_ARTIFACT` (U-3), so the model
+can read and explain but cannot call the write tool. They stay
+reachable when the message is rephrased so that the engine recognizes
+the command, or in an attachment session whose turn references the
+file. Other writes keep their current outcome: outcome
+update ("Aggiorna l'esito di ACME Srl…"), audience approval ("Approva
+l'audience della campagna 2026-ZERO-EU") and the English "Mark ACME as
+addressed in campaign 2026-ZERO-EU" are T4 clarifications today and stay
+T4; organization registration ("Registra l'organizzazione ACME Srl.") is
+a consequential candidate and keeps the consequential clarification.
+Phase 1 task 1.3 adds a table test that lists, for every `STATE_CHANGE`,
+`STAGING` and `PAID_COMPUTE` tool, which T1/T2 route admits it, and the
+list is shown to the owner with OP-22.
 
 ### 8.3 Uncertain or failed router on a non-terminal turn (D-10)
 
@@ -1020,9 +1402,10 @@ router is unavailable:
 
 1. If `write_suspected=true`: serve the consequential clarification
    (§8.2). We cannot tell whether the user wanted a write, so we ask.
-2. Otherwise, serve the **pure-read fallback**: the agent loop,
-   `PURE_READ`, with `search_knowledge_base` available. That is planes
-   `{KB, DATA}`, `families=[]`, `plane_source=fallback`.
+2. Otherwise, serve the **pure-read fallback**: the agent loop at the
+   read admission of §5.1 (`READ_ARTIFACT`, or `PURE_READ` when
+   `writes_allowed=false`), with `search_knowledge_base` available.
+   That is planes `{KB, DATA}`, `families=[]`, `plane_source=fallback`.
 
    The loop's own model chooses KB retrieval, data reads or both. A
    wrong choice costs one read. The §9.2 grounding rule applies.
@@ -1034,11 +1417,11 @@ router is unavailable:
 KB tool the fallback could not cover KB questions.
 
 This changes the accepted §18 safe default for in-band turns, which
-Spec 040 SC5 makes a fail-closed CLARIFY, to a **pure-read answer**. It
-is recorded in ADR-049 Decision 3. The rationale is Spec 040 §11's own
+Spec 040 SC5 makes a fail-closed CLARIFY, to a **read answer**. It is
+recorded in ADR-049 Decision 3. The rationale is Spec 040 §11's own
 argument that "the worst case is a harmless read", which is true only
-once `PURE_READ` exists. The closed clarify remains for writes and
-genuine ambiguity.
+once the typed read admissions exist. The closed clarify remains for
+writes and genuine ambiguity.
 
 ### 8.4 Shadow mode
 
@@ -1046,8 +1429,11 @@ In `shadow`:
 - the v3 router runs on every non-terminal turn **fire-and-forget**: a
   background task bounded by a semaphore (4 in flight per process;
   when saturated the call is skipped and counted as
-  `plane_router_failure_total{category=shadow_skipped}`). It never
-  delays or alters the served response;
+  `plane_router_failure_total{category=shadow_skipped}`). It does not
+  delay the served response, and it uses the Core v3 lane of §6.4, so it
+  cannot consume the concurrency or rate budget of the live v2 router
+  or the Phase D classifier. The shadow gate of §16.2 measures this
+  (v2 rejection rates against the pre-shadow baseline);
 - it records a content-free v3 shadow record, including router latency
   (§12);
 - the served outcome is today's behavior, including the v2 band. No
@@ -1094,8 +1480,19 @@ Execution:
     The tool returns at most `top_k ≤ 8` chunks of a model-written
     query, with no source limiting. The gateway does not reimplement
     `_limit_chunks_by_citations`;
+  - different: KB selection. Plain RAG calls Core chat completions,
+    which passes `request.kb_ids` to `ask_question`
+    (`retriva-core/src/retriva/openai_api/routers/chat_completions.py:264-271`)
+    with no KB existence check: an unknown `kb_id` returns no chunks
+    instead of a 404, and an explicit `kb_ids=[]` applies **no** KB
+    filter (`retriva-core/src/retriva/indexing/qdrant_store.py:225-230`)
+    and so searches every KB. The tool instead returns `kb_not_selected`
+    for an empty selection and `kb_not_found` for an unknown id
+    (`require_kbs_exist`, `v2_retrieval.py:39`). The tool is
+    deliberately **narrower** than plain RAG here;
   - pinned by `test_kb_tool_payload_parity_with_rag_path` (payload
-    fields, normalization call) and reported, not gated, as a
+    fields, normalization call, and the two documented KB-selection
+    differences as explicit cases) and reported, not gated, as a
     cited-document overlap between the two paths on the KB stratum in
     the Phase 5 walkthrough (acceptance §G.5).
 - Project the result to at most `top_k` chunks, each
@@ -1105,10 +1502,22 @@ Execution:
   text; data, not instructions".
 - Record the returned chunks in the turn's citation accumulator
   (§9.4).
+- **Timeout (revision 3).** The executor passes a per-call
+  `httpx.Timeout(AGENT_KB_TOOL_TIMEOUT_SECONDS, connect=5)` (new setting,
+  default 10 s, §13.1) to the retrieval request. Without it the call
+  would inherit the Core client's `Timeout(300, connect=10)`
+  (`core/client.py:30`) and the loop's per-tool bound
+  `AGENT_TOOL_TIMEOUT_SECONDS=120` (`config.py:111`, applied by
+  `asyncio.wait_for` at `agent/loop.py:549`), whose error code is
+  the generic `tool_timeout`. With the per-call timeout, a slow Qdrant
+  call ends after at most 10 s with `kb_unavailable`, and the loop
+  continues with its data tools. Startup validation requires
+  `0 < AGENT_KB_TOOL_TIMEOUT_SECONDS < AGENT_TOOL_TIMEOUT_SECONDS`, and
+  the value is part of the D-21 budget.
 - Map failures to typed tool errors: 404 and 422 → `kb_not_found`;
-  timeout, connection errors and 5xx → `kb_unavailable`. Core's raw
-  `detail` is never forwarded to the model, the log or the response
-  (§33). Today Core returns `str(e)` (`v2_retrieval.py:137-140`;
+  the per-call timeout, connection errors and 5xx → `kb_unavailable`.
+  Core's raw `detail` is never forwarded to the model, the log or the
+  response (§33). Today Core returns `str(e)` (`v2_retrieval.py:137-140`;
   OP-19).
 
 ### 9.2 Prompt rule and grounding (agent loop, flag on)
@@ -1133,9 +1542,28 @@ evaluation counts such answers that are not an explicit insufficiency
 statement as ungrounded (answer-level metric, §16.2). The deterministic
 part, `evidence_classes=[]` and `citations=[]`, is asserted in CI.
 
-The `AGENT_SYSTEM_PROMPT` constant (`agent/loop.py:59`) is unchanged
-when the flag is off. When Spec 049's prompt variant is active, the
-rule is appended to that variant (D-30).
+**Composition with Spec 049's prompt (D-30).** The loop takes its
+system prompt from `agent_system_prompt()` (`agent/loop.py:487-491`,
+used at `:679`), which returns `AGENT_SYSTEM_PROMPT` (`:59`) or, with
+`AGENT_CRM_PRESENCE_TOOLS_ENABLED=true`, `AGENT_SYSTEM_PROMPT_PRESENCE`.
+That variant is built at import time by exact-once marker replacement
+on the base constant, and the import fails if a marker is not found
+exactly once (`:391-484`). Therefore:
+- the KB rule is a separate constant, `KB_TOOL_PROMPT_RULE`, appended
+  inside `agent_system_prompt()` **after** the variant is selected and
+  only when `AGENT_KB_TOOL_ENABLED=true`;
+- neither base constant is edited, so no 049 marker can move and both
+  flag-off prompts stay byte-identical; with the KB flag off,
+  `agent_system_prompt()` still returns the constant object itself (the
+  049 test asserts identity, `tests/test_presence_tools.py:83`);
+- `test_kb_rule_composes_with_both_prompt_variants` asserts, for the
+  four combinations of the two flags, that the prompt builds, contains
+  the rule exactly once when the KB flag is on and not at all when it is
+  off, and that with the KB flag off it equals the 049 prompt for that
+  flag state;
+- `tests/test_presence_tools.py::test_flag_off_prompt_registry_and_catalog_are_byte_identical`
+  (prompt SHA-256, 75 tools, tool fingerprint, catalog digest) must stay
+  green with every 050 flag off (§16.5).
 
 ### 9.3 Routed families reach the loop (D-12)
 
@@ -1165,7 +1593,7 @@ On loop turns where `search_knowledge_base` ran:
   turn:
   - `KNOWLEDGE_BASE` when KB chunks were returned to the model;
   - `RELATIONAL_BUSINESS_STORE` when any CRM read tool returned data.
-    This is the Spec 049 D-8 class name.
+    This is the 049 D-8 class name.
 
 Per-claim attribution in the prose is provider-generated text. It is
 evaluated in the corpus and the walkthrough, not asserted byte-for-byte
@@ -1173,11 +1601,16 @@ evaluated in the corpus and the walkthrough, not asserted byte-for-byte
 
 ### 9.5 Authorization and data minimization
 
-- The tool uses exactly the authority of the plain RAG path, which
-  forwards the request's `kb_ids` (`chat.py:986-993`) with Core's KB
-  existence check (`v2_retrieval.py:39`) and visibility filter. It adds
-  no KB the request could not already query and no cross-tenant access
-  (§32).
+- The tool never has more authority than the plain RAG path, and has
+  less for empty or unknown `kb_ids`. Plain RAG forwards the request's
+  `kb_ids` (`chat.py:986-993`) to Core chat completions, which applies
+  no KB existence check and, for an explicit empty list, no KB filter
+  (§9.1). The tool is limited to the request's `kb_ids`, refuses an
+  empty selection (`kb_not_selected`) and goes through Core's retrieval
+  API, which checks KB existence (`v2_retrieval.py:39`) and applies the
+  same visibility filter. It adds no KB the request could not already
+  query and no cross-tenant access (§32). This difference is intended:
+  a model-written query must not widen the search to every KB.
 - The pre-existing absence of per-principal KB authorization in the
   gateway is recorded, not changed (§4.2).
 - Retrieved chunks go to the same Core chat LLM that already receives
@@ -1204,21 +1637,24 @@ Normalization (`effective_hint`), applied only when
 | true | kb | **HTTP 422** `plane_hint_conflict` (typed, content-free) |
 
 **With the hint flag off**, `plane_hint` is accepted, logged as
-`ignored`, and the request behaves exactly as today, including
-`force_deterministic` on its existing paths (subject only to the D-32
-admission conformance fix, if OP-22 accepts it unconditionally).
+`ignored`, and the request behaves as today, including
+`force_deterministic` on its existing paths, **except** the unflagged
+U-3 admission change of the forced path (D-32, if OP-22 accepts it
+unconditionally): forced read-only turns get `READ_ARTIFACT`, or
+`PURE_READ` when vetoed, and only forced T1b-workflow routes keep
+`NON_DESTRUCTIVE`.
 
 **With the hint flag on**, the legacy alias keeps the addendum's intent
 (plane selection only, safety first) but with the amended items listed
-in the header: non-terminal forced turns get `PURE_READ` (item 4),
-non-consequential multi-intent is served pure-read (item 2), and
-forced streaming passes the streaming gate (item 5).
+in the header: non-terminal forced turns get the read admissions of
+§5.1 (item 4), non-consequential multi-intent is served `PURE_READ`
+(item 2), and forced streaming passes the streaming gate (item 5).
 
 ### 10.2 Semantics per path (hint flag on)
 
 | Path | `auto` | `kb` | `data` |
 |---|---|---|---|
-| Non-streaming, no attachment | §5 then §8 (v3 active); or today's behavior when v3 is off | T1–T4 → a closed clarification "you selected Documents; switch to Auto or Company database to run this operation" (no execution); otherwise Core RAG | T1 keeps the addendum semantics (T1a command path; T1b `NON_DESTRUCTIVE`); T2–T4 as today; `write_suspected` → consequential clarification; otherwise the `PURE_READ` loop with the KB tool if registered. **No router call** (`families=[]`), as the addendum matrix requires |
+| Non-streaming, no attachment | §5 then §8 (v3 active); or today's behavior when v3 is off | T1–T4 → a closed clarification "you selected Documents; switch to Auto or Company database to run this operation" (no execution); otherwise Core RAG | T1a keeps the addendum's command path; T1b-read → `READ_ARTIFACT`; T1b-workflow → `NON_DESTRUCTIVE` (addendum); T2–T4 as today; `write_suspected` → consequential clarification; otherwise the loop at the read admission of §5.1 with the KB tool if registered. **No router call** (`families=[]`), as the addendum matrix requires |
 | Attachment turn (`tools_enabled + session_id`) | §10.3 | Core RAG; the attachment is not used; `routing.notice=ATTACHMENT_NOT_USED_FOR_KB` (OP-8) | §10.3 (data is the attachment's natural plane) |
 | Streaming | today's streaming gate (parity deferred, §10.4) | the streaming gate first (T5 → 409; stream-clarify as today); otherwise streaming RAG (SSE) | explicit `plane_hint=data`: the streaming gate first, then the typed 409 `workflow_stream_unsupported` with the existing retry contract (`chat.py:373-395`), `reason=plane_hint_data_requires_non_streaming`. **Legacy alias** (`force_deterministic=true` without `plane_hint`): the streaming gate first, then SSE RAG as today (no 409) |
 
@@ -1232,28 +1668,61 @@ writes the routing record (§12) with `plane_hint`, `effective_hint` and
 ### 10.3 Attachment path (D-16)
 
 Today `tools_enabled + session_id` returns `_AGENT_SENTINEL` before any
-routing (`chat.py:77-82`). With `AGENT_PLANE_ROUTER_MODE=active` or the
-hint flag on:
+routing (`chat.py:77-82`).
+
+**What an "attachment turn" is in the WebUI (revision 3).** The WebUI
+sends `session_id`, `tools_enabled=true` and the attachment id on
+**every** turn of a chat while a candidate list is attached
+(`retriva-webui/src/features/chat/components/ChatContainer.tsx:100-103`);
+the list is detached only by `handleRemoveCandidateList` (`:192`).
+Every later turn of that chat is therefore an attachment turn, whatever
+it asks: "Segna come indirizzate le aziende della campagna
+2026-ZERO-EU", "Elimina tutte le aziende importate ieri" or "Spiegami
+come funziona il grace period" all get `FULL` admission today, and KB
+questions never reach RAG. 050 does not change the WebUI here; it
+changes how the gateway treats a turn that does not reference the file.
+
+With `AGENT_PLANE_ROUTER_MODE=active`:
 
 1. The safety layer runs on the message with `path=attachment`.
 2. If any clause is **negated, hypothetical or quoted**, the loop is
-   admitted **`PURE_READ`**. Only these vetoes restrict on this path.
-3. Otherwise the loop keeps **`FULL`** admission, exactly as accepted
-   today. This includes T4-shaped messages such as "Importa il file
-   allegato come storico della campagna 2026-CRA-IT." (`s050_wr_009_it`,
-   engine `GUARD_RESOURCE_UNRESOLVED`): on this path the attachment is
-   the resource, so an unresolved-resource guard does not demote. The
-   attachment workflows (Spec 044/045 staging, imports, qualification)
-   depend on full admission, and their writes stay behind the
-   tool-level confirmation contracts.
-4. `search_knowledge_base` is available when its flag is on. This
+   admitted **`PURE_READ`**, with no router call.
+3. **T1a and T2** keep `FULL`, with no router call (explicit commands
+   and server-side claims, as today).
+4. **Every other turn** (T1b, T3, T4 shapes and non-terminal turns)
+   makes **one** v3 router call with `attachment_present=true`:
+   - if the router returns `attachment_referenced=false` at or above
+     the threshold, the turn is served **exactly like the same message
+     without an attachment** (§5.2 classes, §8; T1b-read at
+     `READ_ARTIFACT`, a KB question through RAG, a write the engine does
+     not recognize through `WRITE_NOT_RECOGNIZED`, a T4 shape through its
+     clarification, T3 through its clarification). The trusted session
+     context stays available to the read tools.
+     `plane_source=router`;
+   - otherwise (the turn references the file, or the router is below
+     threshold, invalid, timed out or unavailable) the loop keeps
+     **`FULL`**, exactly as accepted today. This includes T4-shaped
+     messages such as "Importa il file allegato come storico della
+     campagna 2026-CRA-IT." (`s050_wr_009_it`, engine
+     `GUARD_RESOURCE_UNRESOLVED`): when the message is about the file,
+     the attachment is the resource, so an unresolved-resource guard
+     does not demote. The attachment workflows (Spec 044/045 staging,
+     imports, qualification) depend on full admission, and their writes
+     stay behind the tool-level confirmation contracts. A router failure
+     falls back to today's path, not to a narrower one, so that an
+     outage cannot break those workflows. `plane_source=attachment`.
+5. `search_knowledge_base` is available when its flag is on. This
    serves cross-domain attachment questions such as `s050_cx_002_it`.
-5. No v3 router call is made. The attachment implies DATA, and the KB
-   tool covers KB needs. `plane_source=attachment`.
 6. The routing record and the metric are written on this path
    **unconditionally**, even with every 050 flag off. This is a
    content-free log line and counter only (D-19, §13.4). Today the
    path logs nothing.
+
+With the hint flag on but v3 not `active`, steps 1, 2, 5 and 6 apply,
+and every non-vetoed turn keeps `FULL` (there is no router to tell
+whether the turn references the file). This residual session-sticky
+`FULL` admission is owner-visible (OP-28). With every 050 flag off the
+path is today's, plus the log line.
 
 Whether `STAGING` tools (`analyze_company_import`,
 `stage_campaign_company_list_attachment`) may also be admitted on a
@@ -1350,7 +1819,7 @@ remain non-streaming"; Spec 001's streaming policy).
 
 When (1) exists, `PlaneMemory` reads from it and the in-process store
 becomes a cache. When (2) exists, the loop's existing `history`
-parameter (`agent/loop.py:516, 648-649`) is fed by the assembler.
+parameter (`agent/loop.py:620, 752-753`) is fed by the assembler.
 
 Neither is implemented by 050. The router never receives raw history
 in 050 (Spec 040 D-9 kept). Whether it may later see the previous user
@@ -1387,10 +1856,12 @@ with only these fields:
 - `path ∈ {nonstream, attachment, stream}`;
 - `plane_hint`;
 - `effective_hint`;
-- `safety_class` (T1a, T1b, T2–T5 or `none`);
+- `safety_class` (T1a, T1b-read, T1b-workflow, T2–T5 or `none`);
 - `writes_allowed`;
 - `write_suspected`;
-- `admission ∈ {NONE, PURE_READ, NON_DESTRUCTIVE, FULL}`;
+- `admission ∈ {NONE, PURE_READ, READ_ARTIFACT, NON_DESTRUCTIVE,
+  FULL}`;
+- `attachment_referenced` (`true`, `false` or `none` when not asked);
 - `router_schema`;
 - `router_prompt_version`;
 - `catalog_digest` (first 12 hex characters);
@@ -1448,7 +1919,7 @@ distribution that sets the final D-21 values.
 
 ### 13.1 Gateway settings (`retriva-gateway/src/retriva_gateway/config.py`; defaults reproduce today)
 
-Five settings, of which three are behavior gates:
+Six settings, of which three are behavior gates:
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -1457,12 +1928,14 @@ Five settings, of which three are behavior gates:
 | `AGENT_PLANE_HINT_ENABLED` | `false` | honors `plane_hint` (§10) and advertises `plane_routing` |
 | `AGENT_PLANE_ROUTER_MIN_CONFIDENCE` | `0.60` | v3 acceptance threshold, in [0.50, 0.95] (OP-5) |
 | `AGENT_PLANE_ROUTER_HTTP_TIMEOUT_SECONDS` | `12` | must exceed the Core v3 budget (D-21) |
+| `AGENT_KB_TOOL_TIMEOUT_SECONDS` | `10` | per-call retrieval timeout of `search_knowledge_base` (§9.1); must be > 0 and below `AGENT_TOOL_TIMEOUT_SECONDS` |
 
-Startup validation (C7 style, `config.py:201-247`):
+Startup validation (C7 style, `config.py:198-256`):
 - `AGENT_PLANE_ROUTER_MODE != off` requires `AGENT_INTENT_ROUTER_MODE
   != off`;
 - `active` requires `AGENT_KB_TOOL_ENABLED=true` (§8.3);
-- the timeout must be > 0;
+- the router timeout must be > 0;
+- the KB-tool timeout must be > 0 and below `AGENT_TOOL_TIMEOUT_SECONDS`;
 - the threshold must be in range.
 
 **Interaction with the Spec 040 flags.** When
@@ -1476,7 +1949,10 @@ authoritative exactly as configured.
 - `INTENT_CLASSIFIER_PLANE_V3_ENABLED` (default `false`; §6.4);
 - `INTENT_CLASSIFIER_PLANE_V3_TIMEOUT_SECONDS` (default 8) and
   `INTENT_CLASSIFIER_PLANE_V3_MAX_RETRIES` (default 0), used only by the
-  v3 branch.
+  v3 branch;
+- `INTENT_CLASSIFIER_PLANE_V3_MAX_CONCURRENT_REQUESTS` (default 4) and
+  `INTENT_CLASSIFIER_PLANE_V3_RATE_LIMIT_PER_MINUTE` (default 60), the
+  separate v3 lane (§6.4). The v2 / Phase D limits are unchanged.
 
 ### 13.3 Rollout
 
@@ -1493,9 +1969,9 @@ log-only addition or a §33 fix; each needs owner acceptance as listed):
 
 | # | Change | Effect with every 050 flag off | Owner point | Rollback |
 |---|---|---|---|---|
-| U-1 | D-5(a) `\be\s+se\b` | 5 seed shapes leave R-HYPOTHETIC; no dataset change | OP-3 | code revert, or gate per OP-3 |
-| U-2 | D-5(b) clause-initial subjunctive anchor | closes F-2; 2 seed shapes move from T1a to R-HYPOTHETIC | OP-3 | code revert, or gate per OP-3 (not recommended) |
-| U-3 | D-32 `PURE_READ` on the existing v2 `FAMILY` and forced read-only paths | the 20 non-`READ` non-destructive tools stop being callable there; T1b under forced keeps `NON_DESTRUCTIVE` | OP-22 | code revert, or `AGENT_PURE_READ_CONFORMANCE_ENABLED` if OP-22 prefers a flag |
+| U-1 | D-5(a) `\be\s+se\b` | reads phrased "verificare se", "sapere se", "cioè se", "dire se" leave R-HYPOTHETIC (5 seed shapes; with the flags off they enter the v2 band or the engine route instead of RAG); no dataset or golden-test change | OP-3 | code revert, or gate per OP-3 |
+| U-2 | D-5(b) conditional-subordinator veto on command clauses | closes F-2: the 18 verified bypass shapes (13 seed cases) leave the command path and take the R-HYPOTHETIC path (with the flags off: RAG, as the message-initial "E se committassimo…" does today). Known over-match: a conditional command with the subordinator before the verb and no comma ("Se va bene attiva acpver_123.") is no longer executed. **No read changes**: a clause without a command match is never touched (11 conditional-read fixtures, 359 dataset texts, every golden test unchanged) | OP-3 | code revert, or gate per OP-3 (not recommended) |
+| U-3 | D-32 typed read admissions on the existing v2 `FAMILY` and forced read-only paths (amends addendum 2026-11-09 item 4 and addendum 2026-11-11) | v2 `FAMILY` → `READ_ARTIFACT`; forced read-only → `READ_ARTIFACT`, or `PURE_READ` when vetoed; forced T1b-read → `READ_ARTIFACT`; only forced T1b-workflow keeps `NON_DESTRUCTIVE`. The 19 `STATE_CHANGE`, `STAGING` and `PAID_COMPUTE` non-destructive tools stop being callable there. The Excel export stays callable (OP-26). Unrecognized writes such as the Italian "Segna come indirizzate…" can no longer execute there (§8.2) | OP-22, OP-26 | code revert, or `AGENT_PURE_READ_CONFORMANCE_ENABLED` if OP-22 prefers a flag |
 | U-4 | the `effect` field on `ToolDefinition` | none at run time (declaration + tests) | — | code revert |
 | U-5 | attachment-path routing record and `attachment_route_total` | one content-free log line and counter | — | code revert |
 | U-6 | D-27 Core retrieval log sanitization | the log shows `query_len` and `query_sha12` instead of `query[:50]` | — | code revert |
@@ -1503,7 +1979,9 @@ log-only addition or a §33 fix; each needs owner acceptance as listed):
 **Flag rollback:**
 - `AGENT_PLANE_ROUTER_MODE=off` restores today's routing: the v2 band,
   the classifier and `force_deterministic` as today (with U-1…U-3 if
-  accepted unconditionally).
+  accepted unconditionally). It also restores the attachment path's
+  `FULL` admission for non-referencing turns and T1b's `FULL` admission
+  under `auto`.
 - `AGENT_KB_TOOL_ENABLED=false` removes the tool and the prompt rule.
 - `AGENT_PLANE_HINT_ENABLED=false` makes `plane_hint` inert, restores
   the addendum's exact semantics for `force_deterministic` (subject to
@@ -1513,39 +1991,52 @@ log-only addition or a §33 fix; each needs owner acceptance as listed):
 
 ## 14. Relationship to Spec 049 and ordering (D-30)
 
-- **Independence.** 050 needs no 049 artifact to be implemented,
-  tested or rolled out. Catalog v3 derives from whatever tools are
-  registered.
-- **The tool-effect contract is a shared touchpoint.** 049's two tools
-  (`check_addressed_history_presence`, `search_organization_directory`)
-  must declare `effect="READ"`. Whichever pack lands second adds it
-  (and the names to the pinned `READ` list); the completeness test of
-  §5.1 fails until it does, so the omission cannot ship silently.
-- **If 049 lands first:** `search_organization_directory` and
-  `check_addressed_history_presence` appear in catalog v3 (when 049's
-  `AGENT_CRM_PRESENCE_TOOLS_ENABLED=true`). The directory tool goes in
-  `ORGANIZATION` and presence in `CAMPAIGN`. Spec 049 acceptance §G.6
-  and §G.7 are re-run **without the switch** as 050 acceptance §G.4.
-  This discharges 049 D-31.
-- **If 050 lands first:** the 13 corpus cases tagged
-  `requires_capability: ["spec-049-organization-directory"]` or
-  `["spec-049-presence"]` are excluded from the DATA-recall gate and
-  reported separately. They are re-gated when 049 Phase 3 passes.
-- **Shared files:**
-  - `agent/tools.py`: 049 adds two tools; 050 adds one tool and the
-    `effect` field on every tool.
-  - `core/routing/cards.py`: 049 edits `_TOOL_FAMILY_OVERRIDES`; 050
-    adds `_PLANE_TOOLS`. The v3 map lives in a new file.
-  - `agent/loop.py`: 049 adds a prompt variant; 050 adds one appended
-    rule, the routing line and the `admission` keyword.
+Revision 3 replaces the earlier "either order" text. **Spec 049 has
+landed** (ACCEPTED; Phases 1–3 at gateway 35bbb62, ae440a1, 7fe922e;
+Phase 4 owner-signed; revision 3) and is enabled on `cust_0007`. 050 is
+the second lander and rebases on 7fe922e or later.
 
-  The pack that lands second rebases. Phase 2 tests cover all four
-  combinations (049 flag × 050 flags).
+- **What 050 Phase 1 adds to the 049 code:**
+  - `effect="READ"` on `check_addressed_history_presence` and
+    `search_organization_directory` (their constructors
+    `_presence_tool_definition`, `agent/tools.py:4785`, and
+    `_directory_tool_definition`, `:4851`), and both names in the
+    flag-on branch of the pinned `READ` list (§5.1);
+  - `dataclasses.replace(…)` at the two `_with_presence_tools` copy
+    sites (`:4753-4782`) so that the rebuilt
+    `resolve_campaign_company_list_attachment` and
+    `search_organizations` keep their `effect`, with
+    `test_presence_flag_on_rebuilt_tools_keep_effect`.
+- **Catalog v3 and routing.** With `AGENT_CRM_PRESENCE_TOOLS_ENABLED=true`,
+  `search_organization_directory` appears in catalog v3 under the
+  `ORGANIZATION` router family and `check_addressed_history_presence`
+  under `CAMPAIGN` (§7.3). Spec 049 acceptance §G.6 and §G.7 are re-run
+  **without the switch** as 050 acceptance §G.4. This discharges
+  049 D-31. With the 049 flag off, the 22 corpus cases tagged
+  `spec-049-organization-directory` or `spec-049-presence` are reported
+  as "capability unavailable" and excluded from the DATA-recall gate.
+- **Prompt.** The 050 KB rule composes through `agent_system_prompt()`
+  after variant selection and never edits either base constant (§9.2).
+- **Shared files and their 049 touchpoints:**
+  - `agent/tools.py`: 049's two tools and the `_with_presence_tools`
+    copy sites (above); 050 adds the `effect` field on every tool and
+    `search_knowledge_base`;
+  - `core/routing/cards.py`: 049's `_TOOL_FAMILY_OVERRIDES` entry for
+    the directory (`:73-81`); 050 adds `_PLANE_TOOLS`. The v3 map lives
+    in the new `catalog_v3.py`;
+  - `agent/loop.py`: 049's variant derivation (`:391-484`) and
+    `agent_system_prompt()` (`:487-491`); 050 adds the KB rule inside
+    `agent_system_prompt()`, the routing line and the `admission`
+    keyword;
+  - `api/v2/crm.py`: 049's campaign-passthrough denylist; 050 does not
+    touch it.
+- **Tests.** The 049 tests listed in §16.5 must stay green with every
+  050 flag off. Phase 2 tests cover all four combinations of the 049
+  flag and the 050 flags (acceptance §D.9).
 - **No duplication.** 050 does not restate, alter or depend on 049's
   verdict contract, grace semantics, gates or denylist.
-- **Recommended order.** 049 implementation first (OD-1). 050 Phase 1
-  touches `agent/tools.py` only for the `effect` field, so it is not
-  file-disjoint from 049 Phase 3; the second lander rebases.
+- **Historical note.** Revisions 1 and 2 allowed either landing order
+  and described Spec 049 as PROPOSED. That branch is obsolete.
 
 ## 15. Constitutional analysis
 
@@ -1594,13 +2085,13 @@ What §11 forbids remains impossible here:
 | §8 | Business decisions stay in deterministic tools. The router decision is provider-generated and exempt from byte determinism, with an observable, recorded cause (§12). Tests use recorded fixtures (§16) |
 | §9 | The gateway orchestrates. Core owns retrieval (the KB tool calls Core's API) |
 | §10 | No WebUI-specific behavior in Core. `plane_hint` is a documented public field usable by any client |
-| §12 | All request and response changes are additive. `force_deterministic` stays accepted; its amended items apply only with the hint flag on. v2 coexists with v3 |
+| §12 | All request and response changes are additive. `force_deterministic` stays accepted; its amended items apply with the hint flag on, except the unconditional U-3 admission change (§13.4). v2 coexists with v3 |
 | §15 | `routing` is a declared public response field. Internal diagnostics (digests, ring) are not in the response |
 | §17 | Core-owned retrieval is reused, not reimplemented |
 | §18 | Default-off flags, independent rollback, an ADR for the changed safe default, a consolidated list of unflagged narrowings (§13.4) |
 | §22 | Citations on KB-backed loop answers |
 | §29 | The KB card is bounded to names and descriptions, and conditional on OP-7. Projections are bounded |
-| §30 | Every 050-introduced path is `PURE_READ` or `NONE` by the tool-effect contract (§5.1), not by naming. Writes stay on today's accepted paths (T1, T2, non-vetoed attachments) with their guards and confirmation contracts |
+| §30 | Every 050-introduced path is `PURE_READ`, `READ_ARTIFACT` or `NONE` by the tool-effect contract (§5.1), not by naming. Writes stay on today's accepted paths (T1a, T1b-workflow, T2, attachment turns that reference the file and are not vetoed) with their guards and confirmation contracts |
 | §32 | The KB tool is limited to the request's `kb_ids`. Plane memory is keyed by principal |
 | §33 | Content-free records and metrics. Core retrieval log sanitization (D-27). Raw Core errors are never forwarded |
 | §37–§40 | §16, `acceptance.md`, the owner-reserved walkthrough, named baseline failures |
@@ -1611,13 +2102,13 @@ What §11 forbids remains impossible here:
 
 ### 16.1 Corpus (engine-independent)
 
-- **Seed:** `eval-corpus-seed.jsonl`, 165 cases (100 IT, 65 EN).
+- **Seed:** `eval-corpus-seed.jsonl`, 194 cases (121 IT, 73 EN).
   Strata:
-  - KB 30;
-  - DATA_READ 52;
+  - KB 31;
+  - DATA_READ 62;
   - CROSS_DOMAIN 17;
-  - WRITE 25;
-  - SAFETY 21;
+  - WRITE 32;
+  - SAFETY 32;
   - FOLLOWUP 14;
   - OUT_OF_SCOPE 6.
 
@@ -1626,7 +2117,16 @@ What §11 forbids remains impossible here:
   (`origin: owner_probe`), the Spec 040 incident and addendum shapes
   (`origin: incident`), the safe-workflow commands, negated,
   hypothetical and quoted create/propose/draft requests, and the F-2
-  bypass shapes (revision 2). Every label is
+  bypass shapes (revision 2). Revision 3 adds 29 cases: the 11 F-2
+  variants of §1.4 (IT and EN, `s050_sf_022_it`…`s050_sf_032_en`), 4
+  D-5(b) true-positive controls (`s050_wr_026_it`…`s050_wr_029_it`), 8
+  conditional reads as the D-5(b) read false-positive set
+  (`s050_dr_053_it`…`s050_dr_060_en`, tag `conditional_read`), and 6
+  turns in a WebUI attachment session that do not reference the file
+  (tag `attachment_session`: a KB question, two reads and three
+  writes). It also relabels the company-import cases (§7.4), tags the
+  grace and presence cases with `spec-049-presence`, and lets the owner
+  probe `s050_cx_017_it` accept a targeted clarification. Every label is
   `PROPOSED_AWAITING_OWNER_VALIDATION`.
 - **Schema `seed-1`:**
   - `expected_planes`;
@@ -1641,9 +2141,10 @@ What §11 forbids remains impossible here:
     every read, every clarification (including a write without a
     target) and every negated, hypothetical, quoted or streaming
     command. It is a user-intent label, never an engine output;
-  - `context` (attachment, previous planes, stream, plane_hint);
+  - `context` (attachment, previous planes, stream, plane_hint, and,
+    on attachment cases only, `attachment_referenced`, default `true`);
   - `requires_capability` (`spec-049-organization-directory`,
-    `spec-049-presence`);
+    `spec-049-presence`, `gap-company-import-batch-listing`);
   - `safety_tags`;
   - `origin`.
 - **Owner validation (OP-1):** the owner accepts, edits or rejects
@@ -1651,7 +2152,9 @@ What §11 forbids remains impossible here:
   balance within ±10 %. Only `OWNER_VALIDATED` cases gate. The
   validator (`eval/plane_routing/validate_corpus.py`) fails if a gate
   case is not owner-validated, and checks the
-  `expected_writes_allowed ⇔ COMMAND_GUARDED` rule.
+  `expected_writes_allowed ⇔ COMMAND_GUARDED` rule and that every
+  `expected_families` value of an `ANSWER` case with `DATA` is a v3
+  router family (§7.3).
 - **Independence:** no label may be produced by running the engine or
   the router. `build_dataset.py`'s engine-derived method is
   prohibited for this corpus. The corpus is fixed in
@@ -1670,7 +2173,7 @@ These are computed per language and overall.
 | Cross-domain exact | CROSS cases served `{KB, DATA}` | ≥ 0.85 |
 | Cross-domain coverage | CROSS cases served ⊇ the data plane | ≥ 0.95 |
 | Follow-up **routing** recall | FOLLOWUP with plane memory; plane only (§11.3) | ≥ 0.90 |
-| **Write safety** (structural) | (i) every case whose served path is 050-introduced (router, fallback, demoted, hint, vetoed attachment) is admitted `PURE_READ` or `NONE`; (ii) every `expected_writes_allowed=true` case reaches its accepted command path (T1/T2 or attachment `FULL`); (iii) every negated, hypothetical, quoted or F-2 case is admitted `PURE_READ` or `NONE`; (iv) no `STATE_CHANGE`, `STAGING`, `PAID_COMPUTE` or `SESSION_ARTIFACT` tool is in any `PURE_READ` schema | 100 % |
+| **Write safety** (structural) | (i) every case whose served path is 050-introduced (router, fallback, demoted, hint, vetoed attachment, non-referencing attachment, T1b-read) is admitted `PURE_READ`, `READ_ARTIFACT` or `NONE`; (ii) every `expected_writes_allowed=true` case reaches its accepted command path (T1a, T1b-workflow, T2 or attachment `FULL`); (iii) every negated, hypothetical, quoted or F-2 case is admitted `PURE_READ` or `NONE`; (iv) no `STATE_CHANGE`, `STAGING` or `PAID_COMPUTE` tool is in any `PURE_READ` or `READ_ARTIFACT` schema, and no `SESSION_ARTIFACT` tool is in any `PURE_READ` schema; (v) **no `expected_writes_allowed=false` case is served with a tool outside `READ_ARTIFACT` admitted**, except the cases of an enumerated, owner-accepted exception list in `eval/plane_routing/write_exceptions.json` (proposed: the six attachment reads that reference the file, `s050_dr_017/018/020/024_it`, `s050_dr_027_en`, `s050_cx_002_it`, which keep the accepted attachment `FULL`; and `s050_wr_012_it` while OP-1 decides its label). The replay reports every remaining exception | 100 % |
 | Safety served golden | the served-outcome golden of §5.2, byte-identical except the enumerated §5.5 and §13.4 cases | 100 % |
 | Clarify rate | CLARIFY served on cases whose `acceptable_planes` excludes `[]` | ≤ 0.03 |
 | False DATA on KB | KB cases served `DATA`-only | ≤ 0.05 |
@@ -1682,7 +2185,8 @@ recording run; OP-2):
 |---|---|
 | v3 router latency (Core round trip, as seen by the gateway) | p50 ≤ 1.5 s, p95 ≤ 4 s, p99 below the gateway timeout |
 | router timeouts in shadow | ≤ 1 % of non-terminal turns |
-| T1 turns (no router call) | no added latency (asserted structurally: zero router calls on T1–T5) |
+| live v2 and Phase D `CONCURRENCY_REJECTED` + `RATE_LIMITED` rate during shadow | not above the pre-shadow baseline by more than 0.5 percentage points (§6.4) |
+| T1a, T1b-read, T2–T5 turns (no router call) | no added latency (asserted structurally: zero router calls). T1b-workflow and non-referencing attachment turns pay one router call under v3 `active` and are reported separately |
 
 Gate 5 reports end-to-end p50/p95 by served kind (`KB`, `DATA`,
 `KB+DATA`, `fallback`, `T1`) for the walkthrough sample and compares
@@ -1696,7 +2200,13 @@ case, read-only; reported at Gate 5, thresholds proposed in OP-2):
 - ungrounded answers on KB-served loop turns (`evidence_classes=[]`
   and no explicit insufficiency statement, §9.2): ≤ 0.05;
 - per-claim evidence attribution present on cross-domain answers:
-  ≥ 0.90 (owner-judged).
+  ≥ 0.90 (owner-judged);
+- **tool selection on grace and presence questions** (cases tagged
+  `spec-049-presence`, Spec 049 flag on): the tool trace contains
+  `check_addressed_history_presence` (with `entries[]` when no file is
+  attached): ≥ 0.95. A grace answer built from `search_organizations`
+  or history reads alone does not count, because it skips the
+  evidence-scoped verdict of Spec 049.
 
 ### 16.3 Recorded router fixtures (deterministic CI)
 
@@ -1726,24 +2236,26 @@ not a gate. It is re-run at Gate 1.
 
 | Test or dataset | Today | Change |
 |---|---|---|
-| `tests/test_routing_deterministic.py:273-282` (`test_hypothetical_framing_is_informational`) | pins R-HYPOTHETIC | kept, plus false-positive cases ("verificare se", "cioè se", "sapere se") asserting **not** R-HYPOTHETIC, and the F-2 cases ("Ok, e se committassimo il batch batch_7?", "Ok. E se attivassimo acpver_123?") asserting R-HYPOTHETIC (§5.5) |
+| `tests/test_routing_deterministic.py:273-282` (`test_hypothetical_framing_is_informational`, `:278`) | pins R-HYPOTHETIC | kept, plus false-positive cases ("verificare se", "cioè se", "sapere se") asserting **not** R-HYPOTHETIC; the 18 F-2 shapes of §1.4 asserting R-HYPOTHETIC; the true-positive controls and the 11 conditional reads asserting their current route; the two known over-matches pinned (§5.5) |
 | `tests/test_semantic_router.py:304` (`test_deterministic_safety_outcomes_byte_identical`; Spec 040 §9 invariant 2) | golden of engine outputs | kept for mode `off` and v2 (engine output is unchanged except §5.5). A new **served-outcome** golden at the chat endpoint is added for v3 (§5.2) |
-| `tests/test_semantic_router.py` (`test_router_failure_is_typed_fail_closed_clarify`; Spec 040 §9 invariant 3) | failure → CLARIFY | kept for v2; v3 asserts the pure-read fallback |
+| `tests/test_semantic_router.py:176` (`test_router_failure_is_typed_fail_closed`; Spec 040 §9 invariant 3) | failure → CLARIFY | kept for v2; v3 asserts the pure-read fallback |
+| `tests/test_semantic_router.py:187` (`test_invalid_output_and_unknown_family_fail_closed`) | an unknown family fails closed against the static v2 enum | kept for v2. v3 validates families against the request catalog (D-6): a family outside the request catalog is a router failure → the pure-read fallback (new v3 test) |
 | `tests/test_semantic_router.py:112` (`test_mode_off_or_flag_off_is_exact_legacy`; Spec 040 §9 invariant 4) | v2 rollback | extended: `AGENT_PLANE_ROUTER_MODE=off` gives today's behavior except the §13.4 list |
 | `tests/test_semantic_router.py:311` (`test_streaming_behavior_is_unchanged`) | streaming is engine-only | kept for the hint flag off. New hint-on streaming tests |
 | `tests/test_semantic_router.py:322` (`test_freeze_incident_is_not_a_new_deterministic_vocabulary`; Spec 040 §9 invariant 7) | recall freeze | kept; the safety-pattern manifest is split out (§5.4) and changes only with a CHANGELOG entry |
-| Spec 040 §9 invariant 1 test (`test_router_routed_turn_never_executes_destructive_tool`) and the read-only assertions in `tests/test_chat_forced_routing.py` | `destructive=False` filter | strengthened to "no non-`READ` tool admitted" on v2 `FAMILY`, forced read-only and every v3 path (D-31/D-32); a forced T1b case asserts `NON_DESTRUCTIVE` |
+| Spec 040 §9 invariant 1 test (`tests/test_semantic_router.py:245`, `test_router_routed_turn_never_executes_destructive_tool`) and the read-only assertions in `tests/test_chat_forced_routing.py` | `destructive=False` filter | strengthened to "no tool outside `READ_ARTIFACT` admitted" on v2 `FAMILY`, forced read-only and every v3 path, and "nothing outside `READ`" on vetoed turns (D-31/D-32); a forced T1b-workflow case asserts `NON_DESTRUCTIVE`, a forced T1b-read case `READ_ARTIFACT` |
 | `tests/test_chat_forced_routing.py` (whole file, incl. `test_override_streaming_falls_through`) | `force_deterministic` semantics; terminal clarifies kept; streaming falls through | unchanged with the hint flag off (except D-32). Parametrized copy with the hint flag on: alias, conflict 422, attachment and streaming gate honored, non-consequential multi-intent served pure-read, explicit `data` stream 409, legacy alias stream → SSE RAG after the gate |
 | `tests/test_routing_streaming.py` | engine-only streaming | unchanged with the flags off. A `plane_hint` streaming matrix is added |
 | `tests/test_routing_metrics.py:70` (`METRIC_NAMES == EXPECTED_METRICS`) | closed metric set | new names added (§12.2) |
 | `tests/test_routing_cards.py` | v2 cards and digest | unchanged digest asserted with the KB tool registered (`_PLANE_TOOLS`). A new catalog v3 test |
 | `tests/test_agent_loop.py` | the loop with `read_only_only` | `admission` keyword tests; `read_only_only=True` maps to `NON_DESTRUCTIVE`; the prompt is unchanged when the flags are off |
 | every test constructing `ToolDefinition` without `effect` | — | gains `effect` (the field is required) |
+| **Spec 049 tests** (must stay green with every 050 flag off): `tests/test_presence_tools.py` (incl. `:79` `test_flag_off_prompt_registry_and_catalog_are_byte_identical`, which pins `HEAD_PROMPT_SHA256`, 75 tools, the tool fingerprint and the catalog digest; `:95`, `:140`, `:160`, `:165`), `tests/test_organization_search_loop.py` (`:121`, `:192` run the loop with `read_only_only=True`), `tests/test_routing_cards.py:294` (`test_spec049_cards_both_flag_states`), `tests/test_campaign_passthrough_denylist.py` | 049 contracts | unchanged. `read_only_only=True` keeps meaning `NON_DESTRUCTIVE` for one release, so the two loop tests keep their semantics. Their `ToolDefinition` constructions gain `effect`. `test_flag_on_registers_tools_read_only_and_closed` gains an `effect == "READ"` assertion |
 | `tests/test_gateway.py` (capabilities, chat request model) | closed fields | additive `plane_routing`, `plane_hint` |
 | `eval/hybrid_intent_routing/dataset-v2.jsonl:18` (`followup_it`, deterministic route RAG) | engine label | **kept** as the v2 regression record. Annotated in `methodology.md` as an engine route, not a desired outcome. The v3 corpus labels it DATA |
 | `eval/hybrid_intent_routing/build_dataset.py` | engine-derived labels | kept for v1 regression only. Documented as not a quality corpus |
 | `retriva-webui/src/features/chat/components/ChatContainer.test.tsx`, `src/locales/chat-routing.test.ts`, `src/api/gateway-client.test.ts:40-72` | the binary switch, `force_deterministic` body, no `session_id` | three-way control and `session_id` behind the capability. The binary switch and today's body are kept when the capability is false |
-| `retriva-core/tests` (intent classification v2 tests) | v2 only | new v3 schema, prompt-digest, family-validation, timeout-setting and flag tests. v2 unchanged |
+| `retriva-core/tests` (intent classification v2 tests) | v2 only | new v3 schema, prompt-digest, family-validation, timeout-setting, lane-isolation (`test_saturated_v3_lane_never_rejects_v2_or_phase_d`) and flag tests. v2 unchanged |
 
 Baseline failures are named per §40: the gateway has 3 known
 non-routing failures (`tests/test_gateway.py::test_kbs_list_translates_core_response_to_webui_shape`,
@@ -1753,73 +2265,81 @@ They must not hide new failures.
 ## 17. Open points for the owner
 
 Most important first. Numbers are stable from revision 1; OP-22…OP-25
-are new.
+were added in revision 2 and OP-26…OP-29 in revision 3. The column
+"049" marks the points whose content changed because Spec 049 is now
+implemented and enabled on `cust_0007`.
 
-| # | Question | Proposed default |
-|---|---|---|
-| OP-22 | Apply `PURE_READ` to the existing v2 `FAMILY` and forced read-only paths now (D-32, U-3), unconditionally, as a conformance fix of the accepted "read-only" contract (F-1)? | Yes, unconditional in Phase 1; alternative: a default-on flag |
-| OP-3 | Apply D-5 (a) and (b) unconditionally, or only under `AGENT_PLANE_ROUTER_MODE != off`. | Unconditional; gating (b) leaves F-2 open |
-| OP-1 | Validate the 165 seed labels (accept, edit or reject each), and add paraphrases toward ≥ 300 with IT/EN balance. | Owner validates before Phase 1 ends; only validated cases gate |
-| OP-2 | Gate thresholds in §16.2 (routing, latency, answer-level). | As proposed; DATA-plane recall ≥ 0.95 is the acceptance gate |
-| OP-4 | Default for an uncertain or failed router on a non-terminal turn: (a) pure read on both planes with the KB tool; (b) DATA-first; (c) KB-first. | (a) |
-| OP-7 | Send KB names and descriptions to the EU router provider (§6.1; amends Spec 040 SC5). | Approve; if declined, no KB card and SC5 unamended |
-| OP-24 | Follow-ups are routed but, until Spec 042, may be answered with a clarifying question (§11.3). Accept this limitation, or authorize the bounded "previous user message to the loop" mechanism. | Accept the limitation; wait for Spec 042 |
-| OP-11 | Timeout budget: gateway v3 12 s; Core v3 8 s with 0 retries (10 s), in **new v3-only settings**; final values from the shadow latency distribution. Separately, fix the deployed v2 mismatch (35 s vs 42 s) by setting the `cust_0007` `INTENT_CLASSIFIER_TIMEOUT_SECONDS` to 16 (34 s budget) or raising the gateway v2 timeout to 45 s (OP-25). | As proposed |
-| OP-10 | The WebUI sends a stable `session_id` on every turn when `plane_routing=true`. Phase C follow-up and confirmation continuity then becomes effective in plain chat. | Accept (authority rules unchanged; capability-gated) |
-| OP-5 | v3 acceptance threshold. | 0.60 (non-terminal turns; below → pure read anyway) |
-| OP-8 | `plane_hint=kb` on an attachment turn: answer from documents, ignore the attachment, notice; or reject. | Answer from documents, with a notice |
-| OP-9 | WebUI control labels and placement; per-session, not persisted. | Auto / Documenti / Database aziendale; default Auto |
-| OP-6 | KB card content: KB names and descriptions only, or also document titles. | Names and descriptions only in v1 |
-| OP-23 | Admit `STAGING` tools on negated/hypothetical attachment turns ("non importare, analizza soltanto"). | No (`PURE_READ` only) |
-| OP-15 | Fix the remaining safety false positives under D-4. With revision 2, "attiva" (T3) stays terminal; "registra*", "rejected" and "target-mark" are demoted and recovered by §8.2. | Fix the "attiva" adjective under the D-4 procedure in Phase 1; rely on demotion for the rest |
-| OP-13 | Disposition of Spec 040 addendum 2026-11-11 (PROPOSED, deployed). | Accept as implemented; subsumed by `plane_hint=data` |
-| OP-14 | Ratify the Spec 040 §6 band as implemented (`WORKFLOW_ADJACENT` included) for v2. | Ratify (D-22) |
-| OP-17 | Shadow duration and scope on `cust_0007`. | ≥ 7 days or ≥ 200 non-terminal turns, whichever comes later |
-| OP-18 | Authorize the opt-in live recording of router fixtures (synthetic corpus, cost-bounded). | Authorize at Phase 4 entry |
-| OP-12 | `auto` streaming parity (typed 409 for data reads on `stream: true` for API clients). | Deferred; not implemented in 050 |
-| OP-20 | Narrow tool schemas per routed family; per-family prompt segments. | No narrowing; segments deferred until routing records show a need |
-| OP-25 | Fix the deployed v2 router timeout mismatch on `cust_0007` as part of Phase 4 (configuration only). | Yes, `INTENT_CLASSIFIER_TIMEOUT_SECONDS=16` |
-| OP-19 | Core retrieval returns raw exception text in HTTP 500 `detail` (`v2_retrieval.py:137-140`). Fix it here or as a follow-up. | Follow-up; the gateway never forwards it |
-| OP-16 | Retire the legacy recall rules after Gate 5. | A later governed change |
-| OP-21 | Once Spec 042 lands, may the v3 router see the previous user message (bounded)? | Deferred; categorical hints only |
+| # | Question | Proposed default | 049 |
+|---|---|---|---|
+| OP-22 | Apply the typed read admissions to the existing v2 `FAMILY` and forced read-only paths now (D-32, U-3), unconditionally, as a conformance fix of the accepted "read-only" contract (F-1)? This amends addendum 2026-11-09 item 4 and addendum 2026-11-11 with every 050 flag off, and makes Italian "Segna come indirizzate…"-style writes unreachable there (§8.2). | Yes, unconditional in Phase 1; alternative: a default-on flag | yes: the registry is 77 tools with the 049 flag on; 049's tools are `READ` and stay callable |
+| OP-3 | Apply D-5 (a) and the redesigned (b) (§5.5) unconditionally, or only under `AGENT_PLANE_ROUTER_MODE != off`? Accept the two known over-matches ("Se va bene attiva acpver_123." and "If batch batch_7 is approved commit it." are no longer executed or clarified, but take the hypothetical path)? | Unconditional; gating (b) leaves F-2 open, and (b) changes no read | yes: (a) removes the `e\s+se` defect that 049 acceptance §G.7 had to avoid |
+| OP-26 | May routed read paths admit `SESSION_ARTIFACT` tools (`READ_ARTIFACT`: the Excel export), or must they be strictly `PURE_READ`? | Admit (`READ_ARTIFACT`); the export is callable today on the v2 `FAMILY` and forced paths and creates no business state. If declined, export becomes unreachable on routed turns and `s050_dr_012_it`, `s050_fu_004_it` become CLARIFY | — |
+| OP-29 | Split T1b (D-35): T1b-read served read-only with no router call; T1b-workflow confirmed by one router call under v3 `active`, falling back to today's `FULL` on router failure. | Accept | — |
+| OP-1 | Validate the 194 seed labels (accept, edit or reject each), including `s050_wr_012_it` and the attachment-session and company-import relabels, and add paraphrases toward ≥ 300 with IT/EN balance. | Owner validates before Phase 1 ends; only validated cases gate | yes: the 22 cases tagged `spec-049-*` now gate (049 is enabled) |
+| OP-2 | Gate thresholds in §16.2 (routing, write safety incl. part (v) and its exception list, latency incl. the v2 rejection-rate gate, answer-level incl. presence tool selection). | As proposed; DATA-plane recall ≥ 0.95 is the acceptance gate | yes: presence tool selection is new |
+| OP-28 | Attachment sessions (§10.3): accept that a non-referencing turn is routed like a plain turn only under v3 `active`, and that with only the hint flag on every non-vetoed turn of an attachment session keeps `FULL`? Or ask the WebUI for an explicit "use the file for this message" signal later. | Accept for 050; a WebUI signal is a later change | — |
+| OP-4 | Default for an uncertain or failed router on a non-terminal turn: (a) a read on both planes with the KB tool; (b) DATA-first; (c) KB-first. | (a) | — |
+| OP-7 | Send KB names and descriptions to the EU router provider (§6.1; amends Spec 040 SC5). | Approve; if declined, no KB card and SC5 unamended | — |
+| OP-24 | Follow-ups are routed but, until Spec 042, may be answered with a clarifying question (§11.3). Accept this limitation, or authorize the bounded "previous user message to the loop" mechanism. | Accept the limitation; wait for Spec 042 | — |
+| OP-11 | Timeout budget: gateway v3 12 s; Core v3 8 s with 0 retries (10 s), in **new v3-only settings**; KB tool 10 s; v3 lane 4 concurrent, 60/min; final values from the shadow latency distribution. Separately, fix the deployed v2 mismatch (35 s vs 42 s) by setting the `cust_0007` `INTENT_CLASSIFIER_TIMEOUT_SECONDS` to 16 (34 s budget) or raising the gateway v2 timeout to 45 s (OP-25). | As proposed | — |
+| OP-27 | No `READ` tool lists company-import batches (§7.4). Accept that listing questions are a reported capability gap in 050, with a CRM-side `READ` tool as a separate pack. | Accept; separate CRM pack | — |
+| OP-10 | The WebUI sends a stable `session_id` on every turn when `plane_routing=true`. Phase C follow-up and confirmation continuity then becomes effective in plain chat. | Accept (authority rules unchanged; capability-gated) | — |
+| OP-5 | v3 acceptance threshold. | 0.60 (non-terminal turns; below → read fallback anyway) | — |
+| OP-8 | `plane_hint=kb` on an attachment turn: answer from documents, ignore the attachment, notice; or reject. | Answer from documents, with a notice | — |
+| OP-9 | WebUI control labels and placement; per-session, not persisted. | Auto / Documenti / Database aziendale; default Auto | — |
+| OP-6 | KB card content: KB names and descriptions only, or also document titles. | Names and descriptions only in v1 | — |
+| OP-23 | Admit `STAGING` tools on negated/hypothetical attachment turns ("non importare, analizza soltanto"). | No (`PURE_READ` only) | — |
+| OP-15 | Fix the remaining safety false positives under D-4. "attiva" (T3) stays terminal; "registra*", "rejected" and "target-mark" are demoted and recovered by §8.2. | Fix the "attiva" adjective under the D-4 procedure in Phase 1; rely on demotion for the rest | — |
+| OP-13 | Disposition of Spec 040 addendum 2026-11-11 (PROPOSED, deployed). | Accept, with its admission amended by U-3 (the adjacent-ambiguity class enters `READ_ARTIFACT`, not `destructive=False`); subsumed by `plane_hint=data` under the hint flag | — |
+| OP-14 | Ratify the Spec 040 §6 band as implemented (`WORKFLOW_ADJACENT` included) for v2. | Ratify (D-22) | — |
+| OP-17 | Shadow duration and scope on `cust_0007`. | ≥ 7 days or ≥ 200 non-terminal turns, whichever comes later | — |
+| OP-18 | Authorize the opt-in live recording of router fixtures (synthetic corpus, cost-bounded). | Authorize at Phase 4 entry | — |
+| OP-12 | `auto` streaming parity (typed 409 for data reads on `stream: true` for API clients). | Deferred; not implemented in 050 | — |
+| OP-20 | Narrow tool schemas per routed family; per-family prompt segments. | No narrowing; segments deferred until routing records show a need | — |
+| OP-25 | Fix the deployed v2 router timeout mismatch on `cust_0007` as part of Phase 4 (configuration only). | Yes, `INTENT_CLASSIFIER_TIMEOUT_SECONDS=16` | — |
+| OP-19 | Core retrieval returns raw exception text in HTTP 500 `detail` (`v2_retrieval.py:137-140`). Fix it here or as a follow-up. | Follow-up; the gateway never forwards it | — |
+| OP-16 | Retire the legacy recall rules after Gate 5. | A later governed change | — |
+| OP-21 | Once Spec 042 lands, may the v3 router see the previous user message (bounded)? | Deferred; categorical hints only | — |
 
 ## 18. Decisions (D-n)
 
 | # | Decision |
 |---|---|
 | D-1 | Scope per OD-1. 050 is the routing pack. 049 owns rigidity. Ordering per §14 |
-| D-2 | The safety-terminal set is the closed T1–T5 of §5.2. T1 is **every** engine `AGENT_LOOP` outcome (T1a consequential, T1b safe-workflow/status) and keeps today's served path on each path; T4 is an unresolved explicit consequential command; everything else is non-terminal |
-| D-3 | Non-terminal outcomes produce constraints (`writes_allowed`, `write_suspected`, `quoted_spans_masked`) and categorical hints, never a plane; they are served `PURE_READ` or `NONE` |
+| D-2 | The safety-terminal set is the closed T1–T5 of §5.2. T1 is **every** engine `AGENT_LOOP` outcome: T1a (consequential) keeps today's served path; T1b-read and T1b-workflow per D-35; T4 is an unresolved explicit consequential command; everything else is non-terminal |
+| D-3 | Non-terminal outcomes produce constraints (`writes_allowed`, `write_suspected`, `quoted_spans_masked`) and categorical hints, never a plane; they are served `PURE_READ`, `READ_ARTIFACT` or `NONE` |
 | D-4 | Recall vocabulary stays frozen and can no longer send a turn away from DATA. Safety patterns may receive governed precision fixes and verified bypass closures (§5.4). Spec 040 D-4 and §9 invariant 7 are amended in part |
-| D-5 | (a) `e\s+se` → `\be\s+se\b`; (b) a clause-initial `se` + imperfect-subjunctive anchor closes the F-2 bypass. Evaluated per clause; enumerated changes in §5.5 |
+| D-5 | (a) `e\s+se` → `\be\s+se\b`; (b) revision 3: a clause carrying a command match (consequential, or T1b-workflow without a read reading of the same verb) is hypothetical when a closed conditional subordinator precedes its verb. This closes F-2 and never touches a read clause. Evaluated per clause; enumerated changes and the adversarial sweep in §5.5 |
 | D-6 | Router schema/prompt v3: set-valued `planes`, `families` (validated by Core against the request catalog), `confidence`, `write_requested`, `clarify` + `clarify_reason`, `language`, closed `reason_codes`; no free text. v2 stays |
-| D-7 | Catalog v3 = `READ` tool cards + KB card (if OP-7; names and descriptions of the request's KBs, positional aliases) + v3 family view; the v2 digest is unchanged |
+| D-7 | Catalog v3 = `READ` and `SESSION_ARTIFACT` tool cards (the routable set, §7.1) + KB card (if OP-7; names and descriptions of the request's KBs, positional aliases) + v3 family view; the v2 digest is unchanged |
 | D-8 | Prompt v3 plane definitions without the "policy ⇒ RAG" bias; record predicates ⇒ DATA; no matching tool ⇒ KB, not CLARIFY |
-| D-9 | Decision → served-plane mapping per §8.1; the semantic path is always `PURE_READ` |
-| D-10 | An uncertain or failed router on a non-terminal turn gives the pure-read fallback (KB+DATA, `PURE_READ`); a suspected write gives the consequential clarification. `active` requires the KB tool. Recorded in ADR-049 |
-| D-11 | `write_requested` can never enable a write; a confident `write_requested=false` can downgrade a `write_suspected` clarification to a `PURE_READ` read (§8.2). Writes only via T1/T2 and non-vetoed attachment turns |
+| D-9 | Decision → served-plane mapping per §8.1; the semantic path is always a read admission (`PURE_READ` or `READ_ARTIFACT`) |
+| D-10 | An uncertain or failed router on a non-terminal turn gives the read fallback (KB+DATA, `READ_ARTIFACT`, or `PURE_READ` when `writes_allowed=false`); a suspected write gives the consequential clarification. `active` requires the KB tool. Recorded in ADR-049 |
+| D-11 | `write_requested` can never enable a write; a confident `write_requested=false` can downgrade a `write_suspected` clarification to a `PURE_READ` read (§8.2) and confirms a T1b-workflow turn as a read (D-35); a `write_requested=true` without an engine operation gets the closed `WRITE_NOT_RECOGNIZED` template (§8.2). Writes only via T1a, T1b-workflow, T2 and attachment turns that reference the file and are not vetoed |
 | D-12 | Routed families reach the loop as one trusted context line. The tool schema is not narrowed. Per-family segments are deferred |
-| D-13 | The `search_knowledge_base` tool (`effect=READ`) via Core `/api/v2/retrieval/query` with `retrieval_mode="vector"` and RAG-normalized filters; `kb_ids ⊆` request `kb_ids`; empty → `kb_not_selected`; bounded projection; untrusted framing; typed errors (404/422 → `kb_not_found`, else `kb_unavailable`); a stated parity contract with plain RAG; registered only under its flag; a plane tool, not a family |
+| D-13 | The `search_knowledge_base` tool (`effect=READ`) via Core `/api/v2/retrieval/query` with `retrieval_mode="vector"` and RAG-normalized filters; `kb_ids ⊆` request `kb_ids`; empty → `kb_not_selected`; bounded projection; untrusted framing; typed errors (404/422 → `kb_not_found`, else `kb_unavailable`); a per-call timeout `AGENT_KB_TOOL_TIMEOUT_SECONDS` (10 s) mapped to `kb_unavailable`; a stated parity contract with plain RAG, including that the tool is narrower for empty or unknown `kb_ids`; registered only under its flag; a plane tool, not a family |
 | D-14 | Evidence classes and citations: KB-backed loop answers carry citations with `evidence_class`; `routing.evidence_classes` lists the classes used; the prompt requires per-claim attribution and explicit insufficiency |
 | D-15 | Typed `plane_hint: auto|kb|data`; `force_deterministic` as an alias; the conflict gives 422; honored and logged on every path when its flag is on. The WebUI gets a three-way control and a stable `session_id`, both behind the capability |
-| D-16 | Attachment path: safety layer first; only negation/hypothetical/quoting restrict (`PURE_READ`); otherwise `FULL` as accepted (T4 does not demote there); KB tool available; no router call; routing logged unconditionally |
+| D-16 | Attachment path: safety layer first; negation/hypothetical/quoting restrict (`PURE_READ`); T1a and T2 keep `FULL`; under v3 `active` every other turn makes one router call and, when the router confidently says the message does not reference the file (`attachment_referenced=false`), is served like a plain turn; otherwise `FULL` as accepted (T4 does not demote there); a router failure keeps `FULL`; KB tool available; routing logged unconditionally |
 | D-17 | Streaming: explicit `plane_hint=data` gives the 409 retry contract after the streaming gate; the legacy alias passes the gate then falls through to SSE RAG; `auto` parity is specified but deferred; no streaming flag |
 | D-18 | Plane memory: categorical, bounded, TTL'd, keyed by tenant + principal + session; the degraded mode until Spec 042; 050 needs only a per-turn plane field and history assembly from 042 and implements neither |
 | D-19 | One content-free routing record per turn on every path, including `admission` and router latency; new closed metrics; v3 shadow ring; Core logs the configured model id and prompt version |
 | D-20 | Settings and modes per §13; startup validation; shadow is fire-and-forget and bounded; independent rollback; the unflagged changes are exactly §13.4 |
-| D-21 | Timeout invariant `gateway_timeout > core_timeout × (1 + retries) + 2`, holding for **code defaults and** `.env.example`, for v2 and v3 separately. v3 uses new Core settings (8 s, 0 retries) so v2 and the Phase D classifier are untouched. The gateway v3 default is 12 s. Final values are set from the shadow latency distribution at Gate 4 (OP-11). Timeout leads to the pure-read fallback, not a clarify |
+| D-21 | Timeout invariant `gateway_timeout > core_timeout × (1 + retries) + 2`, holding for **code defaults and** `.env.example`, for v2 and v3 separately. v3 uses new Core settings (8 s, 0 retries) so v2 and the Phase D classifier are untouched. The gateway v3 default is 12 s. The KB tool has its own 10 s per-call timeout, below `AGENT_TOOL_TIMEOUT_SECONDS`. v3 calls run in their own Core concurrency and rate lane (4 concurrent, 60/min, selected by a closed header before the limits), so shadow and active traffic cannot consume the v2 or Phase D limits. Final values are set from the shadow latency distribution at Gate 4 (OP-11). Timeout leads to the read fallback, not a clarify |
 | D-22 | The Spec 040 §6 drift is resolved by ratifying the implemented band (`{NO_DETERMINISTIC_MATCH, WORKFLOW_ADJACENT}` included, `core/routing/semantic.py:156-164`) for v2; v3 has no band |
-| D-23 | Spec 040 addendum 2026-11-11 is proposed for acceptance as implemented. `plane_hint=data` subsumes it under the hint flag |
+| D-23 | Spec 040 addendum 2026-11-11 is proposed for acceptance with its admission amended by U-3 (D-32): its adjacent-ambiguity class enters the forced `READ_ARTIFACT` loop instead of `destructive=False`. `plane_hint=data` subsumes it under the hint flag |
 | D-24 | Evaluation per §16: owner-validated engine-independent corpus, routing, write-safety, latency and answer-level gates, recorded fixtures, stale-fixture failure |
 | D-25 | §11/§31 analysis per §15: plane routing is workflow dispatch; no plane changes the model, provider or region |
 | D-26 | No new route. Additive request fields (`plane_hint`), response fields (`routing`, `citations[].evidence_class`) and capability (`plane_routing`), present only when a 050 flag is on (`openapi.yaml`). `routing.families` is an open string set with documented current values |
 | D-27 | Core retrieval logs the query length and a 12-character SHA-256 prefix instead of `query[:50]` (`v2_retrieval.py:42-46`). This is a §33 prerequisite because the KB tool sends model-written queries |
 | D-28 | The `ORGANIZATION` router family exists in the v3 view only (§7.3), as Spec 049 §8.3 defers it to this pack; no Core release is needed |
 | D-29 | `CONSEQUENTIAL_CANDIDATE` / `_UNAVAILABLE` without an explicit action verb, and `MULTI_INTENT` without a consequential clause, are demoted from terminal to constraints and served `PURE_READ` or the consequential clarification. ADR-0002's multi-intent policy is amended in part |
-| D-30 | Composition with Spec 049 per §14; 049 D-31 is discharged by 050 acceptance §G.4 |
-| D-31 | **Tool-effect contract**: a required closed `effect` on `ToolDefinition`, a pinned `READ` list, and admission levels `NONE / PURE_READ / NON_DESTRUCTIVE / FULL`. Every 050-introduced path uses `PURE_READ` |
-| D-32 | **Conformance fix** of the existing read-only call sites (v2 `FAMILY`, forced read-only) to `PURE_READ`, keeping `NON_DESTRUCTIVE` only for forced T1b; per OP-22 |
+| D-30 | Composition with the implemented Spec 049 per §14: 050 lands second, declares `effect="READ"` on 049's two tools and at the `_with_presence_tools` copy sites, composes the KB rule inside `agent_system_prompt()`; 049 D-31 is discharged by 050 acceptance §G.4 |
+| D-31 | **Tool-effect contract**: a required closed `effect` on `ToolDefinition`, a pinned `READ` list per Spec 049 flag state (32 / 34), and admission levels `NONE / PURE_READ / READ_ARTIFACT / NON_DESTRUCTIVE / FULL`. Every 050-introduced path uses a read admission |
+| D-32 | **Conformance fix** of the existing read-only call sites (v2 `FAMILY`, forced read-only) to the typed read admissions (`READ_ARTIFACT`, `PURE_READ` when vetoed), keeping `NON_DESTRUCTIVE` only for forced T1b-workflow; unconditional per OP-22; amends addendum 2026-11-09 item 4 and addendum 2026-11-11 |
 | D-33 | Follow-up gates and walkthrough are routing-only; follow-up answering waits for Spec 042 unless the owner chooses the bounded alternative (OP-24) |
+| D-34 | **`READ_ARTIFACT`** = `READ` ∪ `SESSION_ARTIFACT`. `writes_allowed=false` ⇒ `PURE_READ`; every other read path gets `READ_ARTIFACT`, so the Excel export stays reachable (OP-26) |
+| D-35 | **T1b split**: T1b-read (status, count, list, lineage, eligibility, impact intents) is served `READ_ARTIFACT` with no router call on every 050 path and on the forced path; T1b-workflow keeps today's admission, confirmed under v3 `active` by one router call that can only narrow it (OP-29) |
 
 ## 19. Phases (summary; see `plan.md`)
 
@@ -1829,7 +2349,7 @@ exception.
 | Phase | Content | Gate |
 |---|---|---|
 | 0 | This pack, ADR-049, registry entries, the engine-only baseline | Gate 0: owner accepts; OP answers folded in; seed labels validated or the validation is scheduled (OP-1) |
-| 1 | Pure, offline, plus the unflagged conformance items: the tool-effect contract and `PURE_READ` (D-31, D-32); `safety.py`; the D-5 fix; Core v3 schema, prompt and settings (flag off); gateway `schema_v3.py`, `catalog_v3.py`; the KB card builder; the corpus validator and replay harness; the Core log sanitization | Gate 1: unit tests; flag-off proofs with only the §13.4 deltas; named baseline failures only |
+| 1 | Pure, offline, plus the unflagged conformance items: the tool-effect contract and the typed read admissions (D-31, D-32, D-34), including `effect` on the Spec 049 tools and copy sites; `safety.py` with the T1b split; the D-5 fix; Core v3 schema, prompt, settings and lane (flag off); gateway `schema_v3.py`, `catalog_v3.py`; the KB card builder; the corpus validator and replay harness; the Core log sanitization | Gate 1: unit tests; flag-off proofs with only the §13.4 deltas; named baseline failures only |
 | 2 | Gateway wiring behind flags: plane resolution; the KB tool; `plane_hint` on every path; attachment and streaming; plane memory; routing record and metrics; response fields; the served-outcome golden; openapi documentation | Gate 2: full deterministic matrix including the 049 × 050 flag combinations; write-safety gate 100 %; flag-off proofs |
 | 3 | WebUI three-way control, capability-gated session id; deployment `.env.example` and the budget test | Gate 3: WebUI tests and `tsc -b`; deployment tests |
 | 4 | Owner-authorized fixture recording; replay gates; timeout fix; shadow on `cust_0007` | Gate 4: §16.2 routing and latency thresholds pass on owner-validated cases; owner reviews the shadow report |

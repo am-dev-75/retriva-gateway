@@ -1,6 +1,6 @@
 # Tasks: Capability-Grounded Multi-Plane Routing (Spec 050)
 
-Status: **PROPOSED** (revision 2), Phase 0 only. Phases 1–5 are NOT
+Status: **PROPOSED** (revision 3), Phase 0 only. Phases 1–5 are NOT
 AUTHORIZED. Items run in the listed order (§38); there is no
 parallelism exception. Paths are relative to the named repository.
 
@@ -8,15 +8,21 @@ parallelism exception. Paths are relative to the named repository.
 
 - [x] 0.1 Read the read-only root-cause synthesis and the investigator
       reports. Re-anchor every claim used to a `file:line` in the
-      working tree (gateway 3233a30, core 8815e97, crm-assistant
-      37a1eda, webui 8f96674).
+      working tree (revision 2: gateway 3233a30, core 8815e97,
+      crm-assistant 37a1eda, webui 8f96674; **revision 3 re-anchored at
+      gateway 7fe922e, core d608b86, crm-assistant a84522a, webui
+      8f96674**).
 - [x] 0.2 Verify the next free numbers with a registry and filesystem
       sweep across all repositories. The highest spec on disk is 049
-      (crm-assistant, PROPOSED) and the highest ADR file is adr-048
+      (crm-assistant, PROPOSED at the time; ACCEPTED and implemented by
+      revision 3) and the highest ADR file is adr-048
       (crm-assistant). There is no other `050-*` spec directory and no
       `adr-049*` file anywhere, so Spec 050 and ADR 049 are free.
-- [x] 0.3 Write the seed corpus `eval-corpus-seed.jsonl`. Revision 2:
-      165 cases, 100 IT / 65 EN, 7 strata, including the 7 owner
+- [x] 0.3 Write the seed corpus `eval-corpus-seed.jsonl`. Revision 3:
+      194 cases, 121 IT / 73 EN, 7 strata (revision 2: 165), adding the
+      F-2 variants, D-5(b) controls, conditional reads and
+      attachment-session turns, and relabeling the company-import cases
+      (spec §16.1). Revision 2 content: including the 7 owner
       grace-period phrasings, the owner's cross-domain probe,
       safe-workflow commands, negated/hypothetical/quoted
       create/propose/draft requests, the F-2 bypass shapes and a T5
@@ -25,22 +31,27 @@ parallelism exception. Paths are relative to the named repository.
       follows the spec §16.1 definition.
 - [x] 0.4 Run the engine-only baseline offline (sockets disabled; no
       router, classifier, Core or DB) twice with identical output, as-is
-      and with the D-5 pattern, and record it in
-      `baseline-engine-only.md`.
-- [x] 0.5 Inspect `build_default_tool_registry()` (75 tools) and
-      classify each tool's effect from its executor's HTTP method and
-      description (spec §1.4 F-1).
+      and with the D-5 change, and record it in
+      `baseline-engine-only.md` (revision 3: re-run at 7fe922e with the
+      redesigned D-5(b) and the T1b split).
+- [x] 0.5 Inspect `build_default_tool_registry()` (75 tools with the
+      Spec 049 flag off, 77 with it on) and classify each tool's effect
+      from its executor's HTTP method and description (spec §1.4 F-1).
 - [x] 0.6 Write `spec.md`, `architecture.md`, `plan.md`, `tasks.md`,
       `acceptance.md` and `openapi.yaml` as PROPOSED.
 - [x] 0.7 Write ADR-049 as PROPOSED
       (`docs/adr/adr-049-safety-only-regex-and-set-valued-plane-routing.md`).
 - [x] 0.8 Registry: allocate spec 050 and ADR 049 with
       `status: proposed` and `allocated: "2026-11-28"`. Record the
-      Spec 049 D-31 relationship. Revision 2 updates both notes and the
-      ADR title.
+      049 D-31 relationship. Revision 2 updates both notes and the
+      ADR title; revision 3 updates both notes.
 - [x] 0.9 Run the governance registry and constitution integrity tests.
-- [ ] 0.10 **Gate 0:** the owner accepts the pack and ADR-049, or
-      requests changes. The owner answers or defers OP-1…OP-25, and the
+- [x] 0.10 Revision 3: verify every Spec 050 statement about Spec 049
+      against the implemented code; re-run the D-5 sweep (18 bypass
+      shapes, 11 conditional reads, controls, 359 dataset texts, the
+      full gateway suite with D-5 monkeypatched in).
+- [ ] 0.11 **Gate 0:** the owner accepts the pack and ADR-049, or
+      requests changes. The owner answers or defers OP-1…OP-29, and the
       answers that change normative text are folded in.
 
 ## Phase 1: Tool-effect contract, safety fixes, pure building blocks
@@ -51,28 +62,48 @@ Entry: Gate 0 passed.
       `ToolEffect`, `Admission`, `admitted_names()`.
       `agent/tools.py:124-136`: required `ToolDefinition.effect`;
       `destructive=True ⇒ STATE_CHANGE`; declare `effect` on all 75
-      tools after verifying each executor against its CRM route
-      (spec §1.4 F-1 is the proposed classification).
-- [ ] 1.2 `agent/loop.py`: the `admission` keyword (`:521`), the filter
-      (`:555-565`) and the re-check (`:434`) via `admitted_names`;
+      tools (77 with `AGENT_CRM_PRESENCE_TOOLS_ENABLED=true`) after
+      verifying each executor against its CRM route (spec §1.4 F-1 is
+      the proposed classification), including
+      `_presence_tool_definition` (`:4785`) and
+      `_directory_tool_definition` (`:4851`); change the two
+      `_with_presence_tools` copy sites (`:4753-4782`) to
+      `dataclasses.replace`.
+- [ ] 1.2 `agent/loop.py`: the `admission` keyword (`:625`), the filter
+      (`:659-669`) and the re-check (`:538`) via `admitted_names`;
       `read_only_only=True` maps to `NON_DESTRUCTIVE`.
-      `tests/test_tool_effects.py`:
+      `tests/test_tool_effects.py` (parametrized on the 049 flag):
       - `test_every_tool_declares_effect`;
-      - `test_read_tool_list_is_pinned` (literal list);
+      - `test_read_tool_list_is_pinned` (literal lists: 32 / 34);
       - `test_pure_read_schema_excludes_state_change_staging_paid_artifact`;
+      - `test_read_artifact_schema_excludes_state_change_staging_paid`;
+      - `test_presence_flag_on_rebuilt_tools_keep_effect`;
       - `test_tool_not_allowed_outside_admission` (fake executor
         counter = 0).
-- [ ] 1.3 `api/v2/chat.py` (D-32, per OP-22): `:889` and `:955` use
-      `PURE_READ`; `_forced_agent_route` keeps `NON_DESTRUCTIVE` for
-      engine `AGENT_LOOP` non-consequential turns (T1b). Update
+      `tests/test_presence_tools.py`,
+      `tests/test_organization_search_loop.py` and
+      `tests/test_routing_cards.py:294` stay green unchanged except the
+      `effect` declarations.
+- [ ] 1.3 `api/v2/chat.py` (D-32, per OP-22 and OP-26): `:889` uses
+      `READ_ARTIFACT`; the `_FORCED_READ_ONLY_AGENT` marker (`:222`,
+      `:291`, `:319`, consumed at `:955`) becomes a typed admission:
+      `PURE_READ` when vetoed, `NON_DESTRUCTIVE` for T1b-workflow,
+      `READ_ARTIFACT` otherwise (including the 2026-11-11
+      adjacent-ambiguity class and T1b-read). Update
       `tests/test_chat_forced_routing.py` admission assertions and the
       Spec 040 §9 invariant 1 test; add
-      `test_forced_negated_create_has_no_create_campaign` and
-      `test_v2_family_turn_cannot_call_mark_company_addressed`.
+      `test_forced_negated_create_has_no_create_campaign`,
+      `test_v2_family_turn_cannot_call_mark_company_addressed`,
+      `test_export_reachable_on_v2_family_and_forced_paths` (OP-26) and
+      `test_write_reachability_table` (for every `STATE_CHANGE`,
+      `STAGING` and `PAID_COMPUTE` tool, the T1/T2 routes that admit it;
+      spec §8.2).
 - [ ] 1.4 `core/routing/safety.py`: `SafetyVerdict`,
       `safety_verdict(routed, path)` and the T1a/T1b/T2–T5
       classification. `tests/test_routing_safety.py`:
-      - every engine reason or intent maps to its documented class;
+      - every engine reason or intent maps to its documented class,
+        including the closed `T1B_READ_INTENTS` set (T1b-read vs
+        T1b-workflow, D-35);
       - the T-class fixtures of acceptance §A.2;
       - NEGATION, HYPOTHETIC and QUOTED map to `writes_allowed=false`;
       - CONSEQUENTIAL_CANDIDATE / _UNAVAILABLE without an explicit verb
@@ -81,17 +112,24 @@ Entry: Gate 0 passed.
       - every seed case's verdict is snapshotted;
       - `test_analyze_then_commit_served_path_is_recorded`
         (`s050_wr_012_it`): records, with fake executors, whether the
-        commit tool can execute on today's T1b path, for the owner
+        commit tool can execute on today's T1b-workflow path, for the owner
         (spec §4.2).
-- [ ] 1.5 `core/routing/deterministic.py:709` (D-5, per OP-3): (a)
-      `\be\s+se\b`; (b) the clause-initial `se` + imperfect-subjunctive
-      alternative. `tests/test_routing_deterministic.py`:
-      - keep `test_hypothetical_framing_is_informational` (`:273-282`);
+- [ ] 1.5 `core/routing/deterministic.py` (D-5, per OP-3): (a) `:709`
+      `\be\s+se\b`; (b) `_CONDITIONAL_SUBORDINATORS` and the post-pass in
+      `_scan_clauses` (spec §5.5). `tests/test_routing_deterministic.py`:
+      - keep `test_hypothetical_framing_is_informational` (`:278`);
       - add `test_e_se_word_internal_is_not_hypothetical` ("Verificare
-        se…", "Voglio sapere se…", "…, cioè se…");
+        se…", "Voglio sapere se…", "…, cioè se…", "Mi sai dire se…");
       - add `test_clause_split_hypothetical_command_is_hypothetical`
-        ("Ok, e se committassimo il batch batch_7?", "Ok. E se
-        attivassimo acpver_123?");
+        (the 18 F-2 shapes of spec §1.4, IT and EN, consequential and
+        T1b-workflow);
+      - add `test_subordinator_after_verb_keeps_command` (the
+        true-positive controls of spec §5.5);
+      - add `test_conditional_read_is_never_hypothetical` (the 11
+        conditional reads of spec §5.5, including the "show" verb with a
+        read reading);
+      - add `test_conditional_command_with_leading_subordinator_is_vetoed`
+        (the two known over-matches, pinned for the owner);
       - add `test_conjunction_se_indicative_is_not_hypothetical`
         ("Elenca le aziende … e se sono state contattate");
       - add `test_split_clauses_fixtures` for these messages.
@@ -102,9 +140,10 @@ Entry: Gate 0 passed.
 - [ ] 1.6 Sweep `eval/hybrid_intent_routing/dataset-v1*.jsonl`,
       `dataset-v2.jsonl` and every golden test for changed outcomes.
       Record the list in `eval/hybrid_intent_routing/CHANGELOG.md`. The
-      expected list from Phase 0: no change in the 355 dataset texts;
-      seed cases `s050_dr_018/020/021/022/023_it`,
-      `s050_sf_019_it`, `s050_sf_020_it`.
+      expected list from Phase 0 (revision 3, at 7fe922e): no change in
+      the 359 dataset texts and no golden-test change; seed cases
+      `s050_dr_018/020/021/022/023_it` (a) and
+      `s050_sf_019/020/022…028_it`, `s050_sf_029…032_en` (b).
 - [ ] 1.7 `retriva-core/src/retriva/intent_classification/semantic.py`:
       `_SEMANTIC_SYSTEM_PROMPT_TEMPLATE_V3`, `PROMPT_VERSION_V3`, the v3
       schema and strict parse with per-request family enum. The v2
@@ -116,7 +155,13 @@ Entry: Gate 0 passed.
       `…_max_retries` (`src/retriva/config.py`), with the typed
       `UNSUPPORTED_PROMPT_VERSION` when off, `INVALID_CATALOG` for a
       malformed catalog, and a content-free log line with the
-      configured model id and `prompt=semantic/v3`.
+      configured model id and `prompt=semantic/v3`. The v3 lane: the
+      `X-Retriva-Classification-Lane: plane-v3` header selects, before
+      the limits (`:249-262`), a separate semaphore
+      (`intent_classifier_plane_v3_max_concurrent_requests`, 4) and a
+      separate bucket (`intent_classifier_plane_v3_rate_limit_per_minute`,
+      60) keyed by `(caller_key, "plane-v3")`; a lane/schema mismatch is
+      `INVALID_REQUEST`.
 - [ ] 1.9 `retriva-core/tests/test_semantic_classification.py` (and a
       new `test_semantic_classification_v3.py`):
       - v3 prompt digest pin;
@@ -124,6 +169,10 @@ Entry: Gate 0 passed.
       - `test_v3_families_validated_against_request_catalog`;
       - flag-off typed refusal;
       - the v3 timeout settings do not affect the v2 budget;
+      - `test_saturated_v3_lane_never_rejects_v2_or_phase_d`;
+      - `test_lane_schema_mismatch_is_invalid_request`;
+      - the `attachment_referenced` closure (must be false without
+        `attachment_present`);
       - the v2 prompt and digest unchanged.
 - [ ] 1.10 `retriva-gateway/src/retriva_gateway/core/routing/schema_v3.py`
       with the validator. `tests/test_routing_schema_v3.py` covers
@@ -137,6 +186,8 @@ Entry: Gate 0 passed.
       - the router families;
       - only `READ` cards;
       - ORGANIZATION present only when its tools are registered;
+      - `test_every_v3_router_family_has_a_routable_card` (both 049
+        flag states; `COMPANY_IMPORT` absent);
       - KB card bounds (20 KBs, 128/300 characters);
       - positional `kb_ref`, with no KB id in the payload;
       - no KB card when OP-7 is declined;
@@ -146,8 +197,16 @@ Entry: Gate 0 passed.
       §8.1–§8.3 and §10.1–§10.2, including:
       - `write_requested` never raising admission;
       - the single `write_suspected` relaxation;
+      - the T1b-workflow confirmation (narrowing only; failure keeps
+        `FULL`);
+      - the attachment `attachment_referenced` narrowing (failure keeps
+        `FULL`);
+      - `WRITE_NOT_RECOGNIZED` for `write_requested=true` without an
+        engine operation;
       - the pure-read fallback for every failure category;
-      - no router call for T1–T5 and hint paths.
+      - no router call for T1a, T1b-read, T2–T5 and hint paths, and
+        exactly one for T1b-workflow under `auto` and for non-T1a/T2
+        attachment turns under `active`.
 
       `tests/test_plane_memory.py`: LRU, TTL, key isolation and
       categorical content.
@@ -156,7 +215,9 @@ Entry: Gate 0 passed.
       the query text never appears.
 - [ ] 1.14 `retriva-gateway/eval/plane_routing/`:
       - `validate_corpus.py` (incl. `expected_writes_allowed ⇔
-        COMMAND_GUARDED`);
+        COMMAND_GUARDED`, and every `expected_families` value of a DATA
+        `ANSWER` case being a v3 router family);
+      - `write_exceptions.json` (the gate part (v) exception list);
       - `replay.py`;
       - `engine_baseline.py`, the probe from `baseline-engine-only.md`
         with the socket guard;
@@ -182,8 +243,9 @@ Entry: Gate 0 passed.
 
 Entry: Gate 1 passed.
 
-- [ ] 2.1 `src/retriva_gateway/config.py`: the five settings (spec
-      §13.1) and `_validate_plane_router_policy`. `tests/test_config.py`
+- [ ] 2.1 `src/retriva_gateway/config.py`: the six settings (spec
+      §13.1, including `AGENT_KB_TOOL_TIMEOUT_SECONDS`) and
+      `_validate_plane_router_policy`. `tests/test_config.py`
       (or the existing settings tests) covers every invalid combination.
 - [ ] 2.2 `core/models.py`: `ChatRequest.plane_hint`,
       `CapabilitiesResponse.plane_routing`;
@@ -200,7 +262,11 @@ Entry: Gate 1 passed.
       - the schema closure;
       - `kb_ids ⊆` request; empty request → `kb_not_selected`, no call;
       - `test_kb_tool_payload_parity_with_rag_path`
-        (`retrieval_mode="vector"`, `FilterManager.normalize_v2`);
+        (`retrieval_mode="vector"`, `FilterManager.normalize_v2`, and the
+        two documented KB-selection differences from plain RAG: empty
+        and unknown `kb_ids`);
+      - `test_kb_tool_timeout_maps_to_kb_unavailable` (a fake Core that
+        sleeps past `AGENT_KB_TOOL_TIMEOUT_SECONDS`);
       - projection bounds (6 chunks × 1 200 characters, 12 000 total);
       - the untrusted framing;
       - typed errors (404/422 → `kb_not_found`; 5xx, timeout,
@@ -208,22 +274,30 @@ Entry: Gate 1 passed.
         forwarded;
       - the citation accumulator.
 - [ ] 2.5 `agent/loop.py`: the `routed_families` and `citation_sink`
-      keywords, the routing context line, the KB rule.
-      `tests/test_agent_loop.py`: the prompt is byte-identical with the
-      flags off; the rule appears only with the KB tool; it composes
-      with the Spec 049 variant.
+      keywords, the routing context line, and `KB_TOOL_PROMPT_RULE`
+      appended inside `agent_system_prompt()` (`:487-491`) after variant
+      selection. `tests/test_agent_loop.py`: the prompt is
+      byte-identical with the flags off;
+      `test_kb_rule_composes_with_both_prompt_variants` (four flag
+      combinations; the rule appears exactly once only with the KB flag;
+      no 049 marker moves); `tests/test_presence_tools.py` stays green.
 - [ ] 2.6 `api/v2/chat.py` `_agent_chat` (`:647-761`):
       - fill `citations` (with `evidence_class`) and the `routing`
         object on loop turns when a 050 flag is on;
       - keep the `:754` `"citations": []` when the flags are off.
 - [ ] 2.7 The attachment path (`chat.py:77-82`):
-      - `safety_verdict(path=attachment)` gives `PURE_READ` only for
-        negation/hypothetical/quoting; otherwise `FULL`;
+      - `safety_verdict(path=attachment)` gives `PURE_READ` for
+        negation/hypothetical/quoting; T1a/T2 keep `FULL`;
+      - under `active`, one router call for every other turn; a
+        confident `attachment_referenced=false` serves the turn like a
+        plain turn; otherwise, and on router failure, `FULL`;
       - the KB tool is available;
       - the routing record is unconditional.
 
       `tests/test_chat_attachment_routing.py` (includes
-      `s050_wr_007_it` and `s050_wr_009_it` keeping `FULL`).
+      `s050_wr_007_it` and `s050_wr_009_it` keeping `FULL`, and the six
+      `attachment_session` cases served like plain turns with a fake
+      router answering `attachment_referenced=false`).
 - [ ] 2.8 Streaming (`chat.py:83-123`, `:269`): the streaming gate runs
       first for hinted and forced turns; the `plane_hint` matrix;
       explicit `data` → 409; legacy alias → SSE RAG after the gate.
@@ -258,9 +332,8 @@ Entry: Gate 1 passed.
 - [ ] 2.15 `tests/eval/test_plane_routing_replay.py`: the replay gates
       on a **synthetic** fixture, plus the stale-digest failure.
 - [ ] 2.16 The 049 × 050 flag matrix test
-      (`tests/test_spec049_spec050_composition.py`). It is skipped with
-      a named reason when the Spec 049 tools are not present in the
-      tree.
+      (`tests/test_spec049_spec050_composition.py`). Spec 049 is in the
+      tree, so the test is never skipped.
 - [ ] 2.17 **Gate 2:**
       - acceptance §A–§F green;
       - write-safety gate 100 %;
@@ -292,7 +365,7 @@ Entry: Gate 2 passed.
       - `src/locales/chat-routing.test.ts`;
       - `npm test`, then `tsc -b`.
 - [ ] 3.6 `retriva-local-containerized-deployment/.env.example`:
-      - the five gateway settings and the three Core settings,
+      - the six gateway settings and the five Core settings,
         commented with their defaults;
       - the proposed timeout values (OP-11) with the budget comment.
 - [ ] 3.7 `retriva-local-containerized-deployment/tests/test_plane_router_budget.py`:

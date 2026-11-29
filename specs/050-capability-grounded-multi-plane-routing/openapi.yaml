@@ -3,7 +3,7 @@ info:
   title: Spec 050 — Typed plane preference and routing metadata on chat
   version: "1.0.0"
   description: >
-    Status PROPOSED (not implemented). Additive changes only
+    Status PROPOSED (revision 3; not implemented). Additive changes only
     (Constitution §12) to the existing chat and capabilities routes of
     retriva-gateway. The same router is mounted under /gateway and
     /api/v2 (src/retriva_gateway/api/router.py), so both prefixes are
@@ -12,13 +12,21 @@ info:
     response field is present only when a Spec 050 flag is on
     (AGENT_PLANE_ROUTER_MODE != off, AGENT_KB_TOOL_ENABLED or
     AGENT_PLANE_HINT_ENABLED). With all of them off, responses are
-    byte-identical to today. force_deterministic stays accepted (Spec
-    040 addendum 2026-11-09). With AGENT_PLANE_HINT_ENABLED=false its
-    behavior is unchanged; with it true, it is an alias of
-    plane_hint=data with the amended addendum items 2, 4 and 5 (Spec
-    050 header and §10.1): non-terminal forced turns are pure-read, and
-    a forced streaming request passes the streaming gate before falling
-    through to SSE RAG. The routing object is categorical and content-free
+    unchanged except the enumerated unflagged changes U-1 to U-6 of
+    spec §13.4: U-1 and U-2 (the D-5 safety-pattern fix) change the
+    served outcome of the enumerated hypothetical and "verificare
+    se"-style messages, and U-3 (the D-32 conformance fix) narrows the
+    tools admitted on the v2 FAMILY and forced read-only paths; the
+    response shape is unchanged. force_deterministic stays accepted
+    (Spec 040 addendum 2026-11-09). With AGENT_PLANE_HINT_ENABLED=false
+    its behavior is unchanged except U-3: forced read-only turns admit
+    only read tools (READ_ARTIFACT, or PURE_READ when the message is
+    negated, hypothetical or quoted), and only forced safe-workflow
+    routes (T1b-workflow) keep destructive=False admission. With the
+    hint flag true, it is an alias of plane_hint=data with the amended
+    addendum items 2, 4 and 5 (Spec 050 header and §10.1): non-terminal
+    forced turns get the read admissions, and a forced streaming request
+    passes the streaming gate before falling through to SSE RAG. The routing object is categorical and content-free
     (§15, §33): it never carries message text, KB names, ids, tool
     arguments, prompts or model output.
 x-retriva-gates:
@@ -26,8 +34,17 @@ x-retriva-gates:
     - AGENT_PLANE_ROUTER_MODE (off | shadow | active; default off)
     - AGENT_KB_TOOL_ENABLED (default false)
     - AGENT_PLANE_HINT_ENABLED (default false; honors plane_hint and advertises plane_routing)
+  gateway_settings:
+    - AGENT_PLANE_ROUTER_MIN_CONFIDENCE (default 0.60)
+    - AGENT_PLANE_ROUTER_HTTP_TIMEOUT_SECONDS (default 12)
+    - AGENT_KB_TOOL_TIMEOUT_SECONDS (default 10)
   core_flags:
     - INTENT_CLASSIFIER_PLANE_V3_ENABLED (default false; internal endpoint only)
+  core_settings:
+    - INTENT_CLASSIFIER_PLANE_V3_TIMEOUT_SECONDS (default 8)
+    - INTENT_CLASSIFIER_PLANE_V3_MAX_RETRIES (default 0)
+    - INTENT_CLASSIFIER_PLANE_V3_MAX_CONCURRENT_REQUESTS (default 4; separate v3 lane)
+    - INTENT_CLASSIFIER_PLANE_V3_RATE_LIMIT_PER_MINUTE (default 60; separate v3 lane)
   deferred:
     - auto streaming parity (Spec 050 D-17, OP-12); no flag is added
 x-retriva-compatibility:
@@ -181,8 +198,11 @@ components:
           default: false
           description: >
             Existing field (Spec 040 addendum 2026-11-09). With
-            AGENT_PLANE_HINT_ENABLED=false its behavior is unchanged.
-            With it true, it is an alias of plane_hint=data, under the
+            AGENT_PLANE_HINT_ENABLED=false its behavior is unchanged
+            except the unflagged U-3 admission change (spec §13.4):
+            forced read-only turns admit only read tools, and only
+            forced safe-workflow routes keep destructive=False
+            admission. With it true, it is an alias of plane_hint=data, under the
             addendum as amended by ADR-049 (items 2, 4 and 5); on
             stream=true it passes the streaming gate and then falls
             through to SSE RAG (no 409). Combined with plane_hint=kb it
@@ -193,7 +213,7 @@ components:
           default: auto
           description: >
             NEW (Spec 050 §10). The user's typed plane preference. kb
-            answers from the knowledge base. data answers pure-read from
+            answers from the knowledge base. data answers read-only from
             business records (accepted commands keep their own path).
             auto lets Retriva decide. The deterministic safety layer
             always runs first, and a preference never raises the tool
@@ -240,11 +260,13 @@ components:
             the capability catalog under the Spec 040 §10 growth
             contract, so a new module adds values without a version
             change. Clients must accept unknown values. Current values:
-            ACP, CAMPAIGN, COMPANY_IMPORT, ORGANIZATION, QUALIFICATION.
+            ACP, CAMPAIGN, ORGANIZATION, QUALIFICATION. COMPANY_IMPORT
+            is not a v3 router family: it has no read capability card
+            (spec §7.4).
           items:
             type: string
             pattern: "^[A-Z][A-Z0-9_]{1,31}$"
-            examples: [ACP, CAMPAIGN, COMPANY_IMPORT, ORGANIZATION, QUALIFICATION]
+            examples: [ACP, CAMPAIGN, ORGANIZATION, QUALIFICATION]
           maxItems: 3
           uniqueItems: true
         plane_source:

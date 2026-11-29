@@ -1,6 +1,6 @@
 # Plan: Capability-Grounded Multi-Plane Routing (Spec 050)
 
-**Status:** PROPOSED (revision 2). Only Phase 0, this governance pack,
+**Status:** PROPOSED (revision 3). Only Phase 0, this governance pack,
 is complete. Phases 1–5 are **NOT AUTHORIZED** until the owner accepts
 this pack and ADR-049 (Constitution §42, OD-4).
 
@@ -9,14 +9,15 @@ inside each phase. There is **no** parallelism exception. Each gate
 names its baseline failures (§40). A phase that leaves a new failure
 does not pass its gate.
 
-**Ordering with Spec 049 (D-30).** Spec 050 is implementable whether or
-not Spec 049 has landed. The recommended order is 049 implementation
-first (OD-1). 050 Phase 1 touches `agent/tools.py` for the `effect`
-declaration, and 050 Phase 2 shares `agent/tools.py`,
-`core/routing/cards.py` and `agent/loop.py` with 049 Phase 3 (see
-`architecture.md` §8). The pack that lands second rebases, declares
-`effect="READ"` on the other pack's tools if needed, and re-runs the
-049 × 050 flag matrix (acceptance §D.9).
+**Ordering with Spec 049 (D-30).** Spec 049 has landed: it is
+ACCEPTED, implemented (Phases 1–3 at gateway 35bbb62, ae440a1,
+7fe922e), owner-signed at Phase 4, amended by its revision 3, and
+enabled on `cust_0007`. 050 is the second lander and rebases on 7fe922e
+or later. Its Phase 1 declares `effect="READ"` on the two 049 tools and
+keeps `effect` at the `_with_presence_tools` copy sites; its Phase 2
+composes the KB rule inside `agent_system_prompt()` and re-runs the
+049 × 050 flag matrix (acceptance §D.9). The shared files are listed
+in `architecture.md` §8.
 
 ## Phase 0: Governance (this change)
 
@@ -31,12 +32,15 @@ declaration, and 050 Phase 2 shares `agent/tools.py`,
 5. Inspect the tool registry and classify every tool's effect (F-1).
 6. Run `retriva-core/tests/test_governance_registry.py` and
    `tests/test_constitution_integrity.py`. Both must be green.
-7. Revision 2: answer the adversarial review (this revision).
+7. Revision 2: answer the first adversarial review.
+8. Revision 3: answer the second adversarial review and rebase on the
+   implemented Spec 049 (this revision); re-run the baseline and the
+   governance tests.
 
-**Gate 0** is owner acceptance of the pack and ADR-049. OP-1…OP-25 must
+**Gate 0** is owner acceptance of the pack and ADR-049. OP-1…OP-29 must
 be answered or explicitly deferred. Answers to OP-2, OP-3, OP-4, OP-5,
-OP-7, OP-8, OP-11, OP-22, OP-23 and OP-24 change normative text and are
-folded in before Phase 1. Seed-label validation (OP-1) may run in
+OP-7, OP-8, OP-11, OP-22, OP-23, OP-24, OP-26, OP-28 and OP-29 change
+normative text and are folded in before Phase 1. Seed-label validation (OP-1) may run in
 parallel with Phase 1 but must finish before Gate 4.
 
 ## Phase 1: Tool-effect contract, safety fixes, pure building blocks
@@ -46,32 +50,42 @@ U-6). They come first because every later phase depends on them.
 
 Order:
 
-1. **Tool-effect contract** (D-31): `agent/tool_effects.py`; the
-   required `ToolDefinition.effect`; the declaration on all 75 tools,
-   verified per executor against its CRM route; the `admission` keyword
-   in `run_agent_loop` and `_execute_tool`; the pinned `READ` list test
-   and the completeness test.
-2. **Conformance fix** (D-32, per the OP-22 answer): the v2 `FAMILY`
-   call (`chat.py:889`) and the forced read-only marker (`:955`) use
-   `PURE_READ`; forced T1b keeps `NON_DESTRUCTIVE`. Strengthen the Spec
-   040 §9 invariant 1 test and the forced-routing admission assertions.
-3. **`core/routing/safety.py`** with `SafetyVerdict` and
-   `safety_verdict()`. Unit tests over every engine shape and the
-   T1–T5 fixtures. Also run it over every seed case: each case gets the
-   expected class and constraints (snapshot).
+1. **Tool-effect contract** (D-31, D-34): `agent/tool_effects.py`; the
+   required `ToolDefinition.effect`; the declaration on all 75 tools
+   (77 with the Spec 049 flag on), verified per executor against its
+   CRM route, including the two 049 tools and the `_with_presence_tools`
+   copy sites (`dataclasses.replace`); the `admission` keyword
+   (`PURE_READ`, `READ_ARTIFACT`, `NON_DESTRUCTIVE`, `FULL`) in
+   `run_agent_loop` and `_execute_tool`; the pinned `READ` list test
+   parametrized on the 049 flag, and the completeness test.
+2. **Conformance fix** (D-32, per the OP-22 and OP-26 answers): the v2
+   `FAMILY` call (`chat.py:889`) uses `READ_ARTIFACT`; the forced marker
+   (`:222`, `:291`, `:319`, `:955`) becomes a typed admission
+   (`PURE_READ` when vetoed, `NON_DESTRUCTIVE` for T1b-workflow,
+   `READ_ARTIFACT` otherwise). Strengthen the Spec 040 §9 invariant 1
+   test and the forced-routing admission assertions. Add the
+   write-reachability table test (spec §8.2).
+3. **`core/routing/safety.py`** with `SafetyVerdict`, `safety_verdict()`
+   and the T1b-read / T1b-workflow split (D-35). Unit tests over every
+   engine shape and the T-class fixtures. Also run it over every seed
+   case: each case gets the expected class and constraints (snapshot).
 4. **The D-5 change** (per the OP-3 answer): (a) `\be\s+se\b`, (b) the
-   clause-initial subjunctive anchor. Paired fixtures (IT true positives
-   kept, false positives removed, the F-2 bypass closed, the conjunction
-   read unaffected), clause-split fixtures, the separate safety-pattern
-   manifest.
-5. **Sweep** `dataset-v1*.jsonl`, `dataset-v2.jsonl` and every golden
-   test for changed outcomes. Add a `CHANGELOG.md` entry. Expected from
-   Phase 0: no dataset change; seven seed cases.
+   conditional-subordinator veto on command clauses (spec §5.5). Paired
+   fixtures: the 18 F-2 shapes closed (IT and EN), the true-positive
+   controls kept, the 11 conditional reads unchanged, the two known
+   over-matches pinned; clause-split fixtures; the separate
+   safety-pattern manifest.
+5. **Sweep** `dataset-v1*.jsonl`, `dataset-v2.jsonl` (359 texts at
+   7fe922e) and every golden test for changed outcomes. Add a
+   `CHANGELOG.md` entry. Expected from Phase 0: no dataset or golden
+   change; the 18 seed cases of spec §5.5.
 6. **Core v3** (`retriva-core`): the prompt v3 constant, the strict
-   schema and parse with request-catalog family validation, the router
-   branch behind `INTENT_CLASSIFIER_PLANE_V3_ENABLED=false`, the
-   v3-only timeout settings, the v3 prompt digest test, and v2-unchanged
-   tests.
+   schema and parse with request-catalog family validation and the
+   `attachment_referenced` field, the router branch behind
+   `INTENT_CLASSIFIER_PLANE_V3_ENABLED=false`, the v3-only timeout
+   settings, the **v3 lane** (header-selected semaphore and rate bucket,
+   lane/schema match), the v3 prompt digest test, the lane-isolation
+   test, and v2-unchanged tests.
 7. **Gateway `schema_v3.py`** with the validator and a table of
    accepted and rejected payloads.
 8. **`catalog_v3.py` and `kb_card.py`**, both pure. Add `_PLANE_TOOLS`
@@ -111,12 +125,17 @@ Order:
    switch → v3 call → `resolve_planes` → serve. Shadow mode with the
    fire-and-forget dispatcher and the v3 ring.
 4. `search_knowledge_base`: tool, `ToolContext.kb_ids`, the vector
-   pin and RAG filter normalization, the projection, the untrusted
-   framing, typed errors, the citation accumulator.
-5. The loop: `routed_families`, the routing context line, the KB rule.
+   pin and RAG filter normalization, the per-call timeout, the
+   projection, the untrusted framing, typed errors, the citation
+   accumulator.
+5. The loop: `routed_families`, the routing context line, the KB rule
+   inside `agent_system_prompt()` (both 049 variants).
 6. Response fields `routing` and `citations[].evidence_class` on loop
    turns.
-7. The attachment path (D-16) and its unconditional routing record.
+7. The attachment path (D-16): vetoes, T1a/T2, the router call with
+   `attachment_referenced` under `active`, and the unconditional routing
+   record. The T1b-workflow router confirmation (D-35). The
+   `WRITE_NOT_RECOGNIZED` template.
 8. The streaming hint and the streaming-gate-first rule (D-17).
 9. PlaneMemory read and write on every served turn.
 10. The routing record, metrics and v3 shadow ring.
@@ -129,8 +148,8 @@ Order:
 **Gate 2:**
 - the full deterministic matrix of acceptance §A–§F green;
 - the 049 × 050 flag combinations green;
-- the write-safety gate at 100 % (no non-`READ` tool admitted on any
-  050-introduced path);
+- the write-safety gate at 100 % (no tool outside the read admissions on
+  any 050-introduced path; part (v) with its exception list);
 - flag-off proofs with only the §13.4 deltas;
 - named baseline failures only.
 
@@ -177,7 +196,9 @@ Entry requires all of:
 **Gate 4:**
 - replay routing and write-safety thresholds pass on owner-validated
   cases, per language and overall;
-- the latency gates of spec §16.2 pass on the shadow ring;
+- the latency gates of spec §16.2 pass on the shadow ring, including
+  the v2 rejection-rate gate (the v3 lane does not consume the live
+  limits);
 - the owner reviews the shadow report, sets the D-21 values and
   authorizes `active`.
 
