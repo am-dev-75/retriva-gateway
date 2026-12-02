@@ -1516,9 +1516,9 @@ collection (`X-Retriva-Collection`,
 `retriva-core/src/retriva/middleware/collection.py:20-34`), and every
 KB record belongs to exactly one collection
 (`retriva-core/src/retriva/ingestion_api/routers/v2_kbs.py:93-116`).
-There is no shared or read-only KB in Core today. The proposed default
-is that the operator provisions **a managed copy of the product guide
-in every tenant's collection**, with the same `kb_id` per release, so
+There is no shared or read-only KB in Core today. **Owner decision
+(2026-12-02): the operator provisions a managed copy of the product
+guide in every tenant's collection**, with the same `kb_id` per release, so
 that retrieval stays inside one collection (§32). The alternative, a
 shared platform collection that Core searches next to the tenant's,
 breaks the one-collection-per-request invariant and needs a new Core
@@ -2585,7 +2585,7 @@ implemented and enabled on `cust_0007`.
 | OP-19 | Core retrieval returns raw exception text in HTTP 500 `detail` (`v2_retrieval.py:137-140`). Fix it here or as a follow-up. | Follow-up; the gateway never forwards it | — |
 | OP-16 | Retire the legacy recall rules after Gate 5. | A later governed change | — |
 | OP-21 | Once Spec 042 lands, may the v3 router see the previous user message (bounded)? | Deferred; categorical hints only | — |
-| OP-30 | Revision 5 (§7.5): how is the system product-guide KB visible to every tenant? (a) the operator provisions a managed copy in every tenant's collection, same `kb_id` per release; or (b) Core searches a shared platform collection next to the tenant's. | (a): retrieval stays inside one collection (§32); (b) needs a new Core retrieval path | — |
+| OP-30 | Revision 5 (§7.5): how is the system product-guide KB visible to every tenant? (a) the operator provisions a managed copy in every tenant's collection, same `kb_id` per release; or (b) Core searches a shared platform collection next to the tenant's. | (a): retrieval stays inside one collection (§32); (b) needs a new Core retrieval path. **Owner decision 2026-12-02: (a).** Core's `knowledge_bases` key is `(kb_id, collection_name)` (`retriva-core/src/retriva/infrastructure/registry_db.py:54-63`), so the same `kb_id` can exist in every collection | — |
 | OP-31 | Revision 5 (§7.5): the guide's content, versioning against release and feature flags, the operator's provisioning job and Core's read-only enforcement belong to a separate product-guide spec, and `AGENT_SYSTEM_KB_ID` stays empty until that enforcement is deployed. | Accept; separate spec | — |
 
 ## 18. Decisions (D-n)
