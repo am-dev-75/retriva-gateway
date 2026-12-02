@@ -35,6 +35,12 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from retriva_gateway.core.client import core_client
+from retriva_gateway.core.system_kb import (
+    SYSTEM_KB_ID,
+    is_system_kb,
+    refuse_read_only,
+    refuse_reserved_identity,
+)
 
 router = APIRouter(prefix="/kbs", tags=["kbs"])
 
@@ -56,6 +62,10 @@ class KnowledgeBase(BaseModel):
     description: Optional[str] = None
     document_count: int = 0
     status: str = "active"
+    #: Spec 051 (additive): the operator-managed product guide, which no
+    #: one can change from the WebUI or the API.
+    system: bool = False
+    read_only: bool = False
 
 
 class KBCreate(BaseModel):
@@ -102,7 +112,21 @@ def _to_webui(core_kb: Dict[str, Any]) -> KnowledgeBase:
         description=core_kb.get("description"),
         document_count=core_kb.get("document_count", 0),
         status=core_kb.get("status", _SYNTHESIZED_STATUS),
+        system=is_system_kb(core_kb),
+        read_only=is_system_kb(core_kb),
     )
+
+
+async def _refuse_if_system(route: str, kb_id: str) -> None:
+    """Spec 051 §10: mirror Core's refusal before forwarding a change."""
+    if kb_id == SYSTEM_KB_ID:
+        refuse_read_only(route)
+    try:
+        core_kb = await core_client.get_kb(kb_id)
+    except Exception:  # noqa: BLE001 — Core answers the forwarded call
+        return
+    if isinstance(core_kb, dict) and is_system_kb(core_kb):
+        refuse_read_only(route)
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +151,7 @@ async def create_kb(kb_in: KBCreate) -> KnowledgeBase:
     detection (SDD RD-1). Core returns 201 + body on success; the Gateway
     surfaces 200 + body to remain wire-compatible with the existing WebUI
     expectation (the WebUI checks only that the response is 2xx)."""
+    refuse_reserved_identity(kb_in.kb_id, kb_in.name)
     body = kb_in.model_dump(exclude_none=True)
     created = await core_client.create_kb(body)
     return _to_webui(created)
@@ -146,6 +171,9 @@ async def update_kb(kb_id: str, kb_in: KBUpdate) -> KnowledgeBase:
     Only fields the client explicitly sent are forwarded; this lets Core
     distinguish "leave alone" (omit) from "set to empty" (send "").
     """
+    await _refuse_if_system("kbs.patch", kb_id)
+    if kb_in.name is not None:
+        refuse_reserved_identity(None, kb_in.name)
     body = kb_in.model_dump(exclude_none=True)
     updated = await core_client.update_kb(kb_id, body)
     return _to_webui(updated)
@@ -159,5 +187,6 @@ async def delete_kb(kb_id: str) -> Dict[str, str]:
     ``{"status": "deleted"}``; we synthesize it here because Core returns
     204 with no body.
     """
+    await _refuse_if_system("kbs.delete", kb_id)
     await core_client.delete_kb(kb_id)
     return {"status": "deleted"}

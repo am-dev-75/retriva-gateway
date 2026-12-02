@@ -26,6 +26,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 import httpx
 from retriva_gateway.config import settings
+from retriva_gateway.core.system_kb import (
+    kb_ids_named,
+    refuse_if_targets_system_kb,
+)
 
 router = APIRouter(prefix="/ingestion", tags=["ingestion"])
 
@@ -45,6 +49,9 @@ class BatchResponse(BaseModel):
 
 @router.post("/batches", response_model=BatchResponse)
 async def create_batch(request: BatchCreateRequest):
+    # Spec 051: never into the system product-guide KB.
+    refuse_if_targets_system_kb("ingestion.batch",
+                                kb_ids_named(None, request.metadata))
     batch_id = str(uuid.uuid4())
     batches[batch_id] = {
         "batch_id": batch_id,
@@ -77,6 +84,9 @@ async def upload_file_to_batch(
     
     # Merged metadata (file metadata takes precedence if keys overlap)
     merged_metadata = {**batch_metadata, **file_metadata}
+    # Spec 051: never into the system product-guide KB.
+    refuse_if_targets_system_kb("ingestion.file",
+                                kb_ids_named(None, merged_metadata))
 
     batch_info = batches[batch_id]
     

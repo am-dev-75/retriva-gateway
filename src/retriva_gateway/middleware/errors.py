@@ -18,14 +18,24 @@ from retriva_gateway.core.models import ErrorResponse, ErrorDetail
 from loguru import logger
 import httpx
 
+def _typed(detail, default_code: str):
+    """A ``{"code", "message"}`` detail (Spec 051 typed errors) becomes the
+    error's code and message, so the WebUI never shows an object."""
+    if (isinstance(detail, dict) and isinstance(detail.get("code"), str)
+            and "message" in detail):
+        return detail["code"], detail["message"]
+    return default_code, detail
+
+
 async def global_exception_handler(request: Request, exc: Exception):
     if isinstance(exc, HTTPException):
+        code, message = _typed(exc.detail, "HTTP_ERROR")
         return JSONResponse(
             status_code=exc.status_code,
             content=ErrorResponse(
                 error=ErrorDetail(
-                    code="HTTP_ERROR",
-                    message=exc.detail,
+                    code=code,
+                    message=message,
                     details={"status_code": exc.status_code}
                 )
             ).model_dump()
@@ -39,12 +49,13 @@ async def global_exception_handler(request: Request, exc: Exception):
             message = core_error.get("detail") or core_error.get("error", {}).get("message") or str(exc)
         except:
             message = str(exc)
-            
+        code, message = _typed(message, "CORE_ERROR")
+
         return JSONResponse(
             status_code=exc.response.status_code,
             content=ErrorResponse(
                 error=ErrorDetail(
-                    code="CORE_ERROR",
+                    code=code,
                     message=message,
                     details={"core_status": exc.response.status_code}
                 )
