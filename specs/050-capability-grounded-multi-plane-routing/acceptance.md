@@ -424,6 +424,27 @@ provider calls. Section G is the owner-reserved operational gate (§37).
    - No family segment exists (deferred).
 7. **Core log sanitization.** A retrieval request with a sentinel query
    logs `query_len` and `query_sha12`, never the text.
+8. **System product-guide KB (revision 5, §7.5).** With
+   `AGENT_SYSTEM_KB_ID` set:
+   - plain RAG with a non-empty selection forwards the system KB first,
+     then the request's KBs, without duplicates; a request that omits
+     the system KB still gets it; an empty selection forwards `[]`
+     exactly as today;
+   - the KB tool accepts the system KB in `kb_ids`, and with an empty
+     request selection searches the system KB alone (no
+     `kb_not_selected`);
+   - the KB card has the system KB as `kb1`, then the request's KBs, at
+     most 20 cards;
+   - a citation from the system KB carries `evidence_class:
+     "PRODUCT_GUIDE"`, and `routing.evidence_classes` lists it;
+   - with the setting empty, every path is byte-identical to the
+     revision 4 behavior.
+
+   Owner walkthrough (Phase 5): "Come funziona il processo di
+   qualificazione ACP descritto nella documentazione?" and "A cosa serve
+   l'interruttore Database aziendale?" are answered from the product
+   guide with `PRODUCT_GUIDE` citations, with only a customer KB selected
+   in the WebUI.
 
 ## F. Observability, evaluation, rollback
 

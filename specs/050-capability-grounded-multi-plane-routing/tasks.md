@@ -520,6 +520,30 @@ Entry: Gate 1 passed (re-run after Phase 1R).
       - flag-off proofs with only the §13.4 deltas;
       - named baseline failures only.
 
+### Revision 5 additions (system product-guide KB, §7.5, D-37)
+
+Wired with the Phase 2 tasks they touch; `AGENT_SYSTEM_KB_ID` stays empty
+on every deployment until the separate product-guide spec's read-only
+enforcement is deployed there (OP-31).
+
+- [ ] 2.R5.1 `config.py`: `AGENT_SYSTEM_KB_ID` (empty default) with
+      startup validation (a single KB id).
+- [ ] 2.R5.2 `effective_kb_ids(request_kb_ids)`: system KB first, no
+      duplicates; an empty request selection stays `[]` for plain RAG.
+      Used by plain RAG (`chat.py`), the KB tool's allowed set and the
+      KB card. Tests per acceptance §E.8.
+- [ ] 2.R5.3 KB card: the system KB is always `kb1`, the request's KBs
+      follow, 20 cards at most.
+- [ ] 2.R5.4 Citations: `evidence_class: "PRODUCT_GUIDE"` for documents
+      of the system KB; `routing.evidence_classes` lists it.
+- [ ] 2.R5.5 Core prompt v3 (`semantic.py`): the rule that questions
+      about Retriva itself are KB; re-pin the v3 digest; v2 unchanged.
+- [ ] 2.R5.6 `eval/plane_routing/validate_corpus.py`: the capability
+      `retriva-product-guide`; `replay.py` reports cases needing it
+      separately when no system KB is configured.
+- [ ] 3.R5.1 WebUI: the system KB is shown as a fixed, non-removable
+      selection in the KB picker.
+
 ## Phase 3: WebUI and deployment
 
 Entry: Gate 2 passed.

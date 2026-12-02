@@ -4,14 +4,16 @@ Spec pack: `050-capability-grounded-multi-plane-routing`
 Status: **ACCEPTED** by the owner on 2026-11-29 (revision 3), with
 every open point in §17 accepted at its proposed default. **Revision 4**
 (2026-11-29) amends it after the focused third review
-(`review-3-focused.md`); the owner accepted every amendment. Phase 1 onward
+(`review-3-focused.md`); the owner accepted every amendment.
+**Revision 5** (2026-12-02) adds the operator-managed product-guide
+knowledge base (§7.5, D-37), on the owner's direction. Phase 1 onward
 is authorized through the gates in `plan.md`; Phase 4 (shadow on
 `cust_0007`, live fixtures) and Phase 5 (active, walkthrough) remain
 owner-reserved deployment steps (§37).
 Number: 050 (project-wide specification sequence; allocated
 2026-11-28 in `retriva-core/docs/governance/spec-adr-registry.yaml`
 before first presentation, Constitution §43)
-Date: 2026-11-28 (revision 3 and revision 4: 2026-11-29)
+Date: 2026-11-28 (revisions 3 and 4: 2026-11-29; revision 5: 2026-12-02)
 Repositories:
 - `retriva-gateway` (primary): routing, plane resolution, agent-loop
   admission, the tool-effect contract, knowledge-base tool, typed plane
@@ -31,6 +33,29 @@ Companion ADR: ADR-049
 Governing authority: `retriva-core/.agent/rules/retriva-constitution.md`
 v1.2, especially §5, §6, §8, §9, §10, §11, §12, §15, §17, §18, §22,
 §29, §30, §31, §32, §33, §37–§44.
+
+**Revision 5 (2026-12-02)** answers a gap the owner raised: questions
+about Retriva itself ("Come funziona il processo di qualificazione ACP
+descritto nella documentazione?", "How do I upload a document to a
+knowledge base?") were labeled "answer from documents" in the seed, but
+nothing guaranteed that Retriva's own documentation was in any
+knowledge base. The owner decided (2026-12-02) that Retriva's
+documentation is **always available**, as a **system, read-only
+knowledge base** that is **visible to every tenant**, **cannot be
+unselected** by users, and is **created and maintained by the platform
+operator**. It lives in the documents hemisphere (the KB plane): it is
+prose, answered by retrieval with citations, and needs no change to the
+router's plane set (§7.5, D-37):
+- the gateway always adds it to the knowledge bases a request may
+  search, on every path, and the router sees it as the first KB card;
+- its citations carry the evidence class `PRODUCT_GUIDE`;
+- prompt v3 states that questions about Retriva itself are KB;
+- twelve seed cases are tagged as needing the product guide, three as
+  answerable from the guide or the customer's documents, and eight
+  cases are added (§16.1);
+- how the guide is written, versioned, provisioned and kept read-only is
+  a separate spec; until that spec's read-only enforcement exists, the
+  system KB setting stays empty (OP-30, OP-31).
 
 **Revision 4 (2026-11-29)** answers the focused third review
 (`review-3-focused.md`: A-1…A-12 attachment path, W-1…W-10 T1b, L-1…L-13
@@ -1235,6 +1260,11 @@ plane definitions:
   write", never "this turn is about documentation".
 - `previous_planes` / `previous_families` are a hint for elliptical
   follow-ups ("E per la campagna X?", "And in 2025?").
+- **Questions about Retriva itself (revision 5)**: how to use Retriva
+  or the CRM Assistant, what a screen, switch, status or term means,
+  how a workflow works, what Retriva can do, are **KB**: the product
+  guide is always among the knowledge bases (§7.5). They are not
+  `OUT_OF_SCOPE`.
 - `attachment_referenced` is true only when the message is about the
   attached file ("le aziende del file allegato", "this list", "queste
   aziende" right after an upload), **or about something derived from it
@@ -1378,6 +1408,10 @@ KBCard(
 - `name` and `description` are the admin-authored KB metadata
   (`retriva-core/src/retriva/ingestion_api/routers/v2_kbs.py:93-111`).
 - No document titles, chunks or content in v1 (§29, §33; OP-6).
+- **Revision 5:** when the system product-guide KB is configured
+  (§7.5), it is always the **first** card (`kb1`), whatever the request
+  selected, and the request's KBs follow, up to 20 cards in total. Its
+  name and description are operator-authored.
 - Cached per process for 300 s, keyed by `kb_ids`. A KB registry
   failure yields `kb_cards: []` with `kb_card_unavailable=true`. The
   router then still runs; KB stays a valid plane.
@@ -1440,6 +1474,72 @@ Consequences:
   from the DATA-recall gate and reported;
 - a `READ` company-import batch listing tool belongs to a CRM pack, not
   to this routing pack (OP-27).
+
+### 7.5 System product-guide KB (revision 5, D-37)
+
+**What it is.** One knowledge base per deployment that holds Retriva's
+own documentation: how to use Retriva and the CRM Assistant, their
+screens, switches, workflows, statuses, terms and settings, and what
+Retriva can and cannot do. It is **created and maintained by the
+platform operator**, never by a tenant. It is **read-only** for every
+tenant principal and contains **no customer data**. It lives in the
+documents hemisphere (the KB plane). The router's plane set does not
+change.
+
+**Always selected, never unselectable.** The gateway setting
+`AGENT_SYSTEM_KB_ID` names it; empty (the default) means no system KB,
+which is exactly today's behavior. When it is set:
+- the gateway computes the **effective KB selection** server-side as
+  the system KB followed by the request's `kb_ids`, without duplicates.
+  A request cannot remove it: a client that omits it gets it anyway;
+- plain RAG with a **non-empty** request selection forwards the
+  effective selection. With an **empty** request selection, plain RAG
+  keeps today's meaning (no KB filter: every KB of the tenant's
+  collection, the system KB's copy included under OP-30's default), so
+  the system KB never narrows an existing search;
+- the KB tool (§9.1) treats the effective selection as its allowed set.
+  With an empty request selection it searches the system KB alone,
+  instead of answering `kb_not_selected`;
+- the KB card (§7.2) always shows the system KB first;
+- the `kb` hint (§10.2) searches the effective selection;
+- the WebUI shows the system KB as a fixed, non-removable selection
+  (Phase 3). The gateway enforces it regardless of the client.
+
+**Citations.** A citation whose document comes from the system KB
+carries `evidence_class: "PRODUCT_GUIDE"` (not `KNOWLEDGE_BASE`), and
+`routing.evidence_classes` lists `PRODUCT_GUIDE` when such chunks
+reached the model. The user can tell what Retriva says about itself
+from what the customer's own documents say.
+
+**Visible to every tenant (OP-30).** Core scopes every request to one
+collection (`X-Retriva-Collection`,
+`retriva-core/src/retriva/middleware/collection.py:20-34`), and every
+KB record belongs to exactly one collection
+(`retriva-core/src/retriva/ingestion_api/routers/v2_kbs.py:93-116`).
+There is no shared or read-only KB in Core today. The proposed default
+is that the operator provisions **a managed copy of the product guide
+in every tenant's collection**, with the same `kb_id` per release, so
+that retrieval stays inside one collection (§32). The alternative, a
+shared platform collection that Core searches next to the tenant's,
+breaks the one-collection-per-request invariant and needs a new Core
+retrieval path.
+
+**Read-only (OP-31).** Core must refuse tenant changes to the system KB:
+metadata patch, deletion, ingestion and document deletion. Only the
+operator's credential may change it. This enforcement, the guide's
+content and language coverage, its versioning against the deployed
+release and feature flags (so that it never describes a feature this
+deployment does not have, or says so when it does), and the operator's
+provisioning job belong to a **separate product-guide spec**. Spec 050
+consumes the contract above. `AGENT_SYSTEM_KB_ID` must stay empty on a
+deployment until that spec's read-only enforcement is deployed there.
+
+**Authorization and minimization.** The system KB adds no customer data
+to any request and no cross-tenant access under OP-30's default. Its
+card text is operator-authored product text, so sending it to the
+router provider adds nothing to OP-7. The pre-existing absence of
+per-principal KB authorization (§9.5) is unchanged: every principal of a
+tenant may read the product guide, by design.
 
 ## 8. Plane resolution (gateway; single call site)
 
@@ -1572,14 +1672,17 @@ In `shadow`:
 registered only when `AGENT_KB_TOOL_ENABLED=true`. Its closed schema:
 - `query`: string, 1–500 characters, required;
 - `kb_ids`: optional array, 1–20 items, each **a member of the trusted
-  request `kb_ids`**;
+  request `kb_ids`** (revision 5: of the effective selection, §7.5,
+  which includes the system product-guide KB when configured);
 - `top_k`: optional integer 1–8, default 6.
 
 Anything else is rejected (`additionalProperties: false`).
 
 Execution:
-- If the trusted request `kb_ids` is empty, return the typed
-  `kb_not_selected` without calling Core (Core rejects an explicitly
+- If the trusted request `kb_ids` is empty and no system KB is
+  configured, return the typed `kb_not_selected` without calling Core
+  (revision 5: with a system KB, the effective selection is the system
+  KB alone) (Core rejects an explicitly
   empty list with 422, `require_kbs_exist(allow_empty=False)`).
 - Validate `kb_ids ⊆ ToolContext` request KB ids. A violation gives
   `identifier_not_allowed`, the same pattern as attachments.
@@ -1713,10 +1816,14 @@ On loop turns where `search_knowledge_base` ran:
   `{id, document_id, filename, text, source_url?}` shape
   (`chat.py:757-780` `_transform_citations` semantics). Previously it
   was always `[]` (`chat.py:754`).
-- Each citation gains the additive `evidence_class: "KNOWLEDGE_BASE"`.
+- Each citation gains the additive `evidence_class: "KNOWLEDGE_BASE"`,
+  or `"PRODUCT_GUIDE"` when its document comes from the system
+  product-guide KB (revision 5, §7.5).
 - `routing.evidence_classes` lists the classes actually used in the
   turn:
   - `KNOWLEDGE_BASE` when KB chunks were returned to the model;
+  - `PRODUCT_GUIDE` when chunks from the system product-guide KB were
+    returned to the model (revision 5);
   - `RELATIONAL_BUSINESS_STORE` when any CRM read tool returned data.
     This is the 049 D-8 class name.
 
@@ -1738,6 +1845,9 @@ evaluated in the corpus and the walkthrough, not asserted byte-for-byte
   a model-written query must not widen the search to every KB.
 - The pre-existing absence of per-principal KB authorization in the
   gateway is recorded, not changed (§4.2).
+- Revision 5: the system product-guide KB (§7.5) is added to every
+  effective selection. It holds no customer data, so this widens no
+  access to tenant data.
 - Retrieved chunks go to the same Core chat LLM that already receives
   chunks on the RAG path. There is no new provider, region or egress
   (§29, §31).
@@ -2252,6 +2362,25 @@ What §11 forbids remains impossible here:
   hypothetical cases, a negated D-31 verb about the file, and a
   hypothetical clause inside a multi-intent message. All are
   `PROPOSED_AWAITING_OWNER_VALIDATION`.
+  **212 since revision 5:**
+  - twelve existing KB cases about Retriva itself gain
+    `requires_capability: retriva-product-guide` and the tag
+    `retriva_product` (`s050_kb_001_it`, `_003_it`, `_007_it`,
+    `_009_it`, `_013_it`, `_014_it`, `_016_en`, `_020_en`, `_022_en`,
+    `_024_en`, `_030_en`, and `s050_kb_028_en`);
+  - three grace-period cases that either the product guide or the
+    customer's own policy can answer get the tag
+    `product_or_customer_doc` and no requirement (`s050_kb_002_it`,
+    `s050_kb_017_en`, `s050_kb_031_it`);
+  - eight cases are added: six product questions (`s050_kb_032_it`…
+    `s050_kb_037_en`: "Cosa puoi fare per me?", the "Database aziendale"
+    switch, attaching a list) and two that mix the guide with the
+    records (`s050_cx_018_it`, `s050_cx_019_en`).
+
+  Their labels are unchanged or new, all
+  `PROPOSED_AWAITING_OWNER_VALIDATION`. A case that requires
+  `retriva-product-guide` counts in KB recall only on a deployment where
+  the system KB is configured; otherwise it is reported separately.
   Strata:
   - KB 31;
   - DATA_READ 62;
@@ -2456,6 +2585,8 @@ implemented and enabled on `cust_0007`.
 | OP-19 | Core retrieval returns raw exception text in HTTP 500 `detail` (`v2_retrieval.py:137-140`). Fix it here or as a follow-up. | Follow-up; the gateway never forwards it | — |
 | OP-16 | Retire the legacy recall rules after Gate 5. | A later governed change | — |
 | OP-21 | Once Spec 042 lands, may the v3 router see the previous user message (bounded)? | Deferred; categorical hints only | — |
+| OP-30 | Revision 5 (§7.5): how is the system product-guide KB visible to every tenant? (a) the operator provisions a managed copy in every tenant's collection, same `kb_id` per release; or (b) Core searches a shared platform collection next to the tenant's. | (a): retrieval stays inside one collection (§32); (b) needs a new Core retrieval path | — |
+| OP-31 | Revision 5 (§7.5): the guide's content, versioning against release and feature flags, the operator's provisioning job and Core's read-only enforcement belong to a separate product-guide spec, and `AGENT_SYSTEM_KB_ID` stays empty until that enforcement is deployed. | Accept; separate spec | — |
 
 ## 18. Decisions (D-n)
 
@@ -2497,6 +2628,7 @@ implemented and enabled on `cust_0007`.
 | D-34 | **`READ_ARTIFACT`** = `READ` ∪ `SESSION_ARTIFACT`. `writes_allowed=false` ⇒ `PURE_READ`; every other read path gets `READ_ARTIFACT`, so the Excel export stays reachable (OP-26) |
 | D-35 | **T1b split**: T1b-read (status, count, list, lineage, eligibility, impact intents) is served `READ_ARTIFACT` with no router call on every 050 path and on the forced path; T1b-workflow keeps today's admission, confirmed under v3 `active` by one router call that can only narrow it (OP-29) |
 | D-36 | **Revision 4** (owner-accepted, `review-3-focused.md`): T1b-workflow narrowed only on a confident `planes=[KB]` or `clarify` with `OUT_OF_SCOPE`/`UNSUPPORTED_FORMAT`, and `write_requested` widened to every workflow operation (W-1); T1b-read only when every matched non-consequential intent is a read intent, and the partition covers every non-consequential engine `AGENT_LOOP` intent (W-2, W-3); four consequential write tools `destructive=True` (W-4); `plane_hint=kb` answers T1b from the KB (W-6); attachment path per §10.3 steps 1–4 (A-1, A-2, A-4, A-6, A-7, A-8, A-11); gate (iii) by labels (A-3); Core lane isolation, provider timeouts, validation, size and framing per §6.3–§6.4 (L-1…L-7) |
+| D-37 | **Revision 5** (owner direction 2026-12-02): Retriva's documentation is always available as an operator-managed, read-only **system product-guide KB** in the documents hemisphere, visible to every tenant and never unselectable. The gateway adds it to every effective KB selection (`AGENT_SYSTEM_KB_ID`, empty by default), shows it as the first KB card, marks its citations `PRODUCT_GUIDE`, and prompt v3 routes questions about Retriva itself to KB. Provisioning (OP-30), content, versioning and read-only enforcement (OP-31) are a separate spec |
 
 ## 19. Phases (summary; see `plan.md`)
 
