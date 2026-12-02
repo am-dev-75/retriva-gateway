@@ -35,7 +35,10 @@ GATE_STATUSES = {"OWNER_VALIDATED", "OWNER_EDITED"}
 #: v3 router families (catalog v3, spec §7.3; COMPANY_IMPORT is not one).
 V3_FAMILIES = {"ACP", "CAMPAIGN", "ORGANIZATION", "QUALIFICATION"}
 CAPABILITIES = {"spec-049-organization-directory", "spec-049-presence",
-                "gap-company-import-batch-listing"}
+                "gap-company-import-batch-listing",
+                # Spec 050 revision 5 (§7.5): needs the system
+                # product-guide KB on the deployment.
+                "retriva-product-guide"}
 REQUIRED = ("case_id", "schema_version", "stratum", "language", "text",
             "context", "expected_planes", "acceptable_planes",
             "expected_families", "expected_outcome",

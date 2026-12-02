@@ -242,7 +242,7 @@ def _path_for(case):
 def test_every_seed_case_verdict_matches_snapshot():
     snapshot = json.loads(_SNAPSHOT.read_text(encoding="utf-8"))
     cases = list(_seed_cases())
-    assert len(cases) == len(snapshot) == 204
+    assert len(cases) == len(snapshot) == 212
     for case in cases:
         path = _path_for(case)
         verdict = safety_verdict(route_non_streaming(case["text"]), path=path)
