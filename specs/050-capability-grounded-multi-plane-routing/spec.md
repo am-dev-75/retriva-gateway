@@ -6,14 +6,17 @@ every open point in §17 accepted at its proposed default. **Revision 4**
 (2026-11-29) amends it after the focused third review
 (`review-3-focused.md`); the owner accepted every amendment.
 **Revision 5** (2026-12-02) adds the operator-managed product-guide
-knowledge base (§7.5, D-37), on the owner's direction. Phase 1 onward
+knowledge base (§7.5, D-37), on the owner's direction. **Revision 6**
+(2026-12-03, **PROPOSED**, awaiting owner review) adapts write handling
+to Spec 052's draft-then-commit change sets (§20, D-38, OP-32–OP-36). Phase 1 onward
 is authorized through the gates in `plan.md`; Phase 4 (shadow on
 `cust_0007`, live fixtures) and Phase 5 (active, walkthrough) remain
 owner-reserved deployment steps (§37).
 Number: 050 (project-wide specification sequence; allocated
 2026-11-28 in `retriva-core/docs/governance/spec-adr-registry.yaml`
 before first presentation, Constitution §43)
-Date: 2026-11-28 (revisions 3 and 4: 2026-11-29; revision 5: 2026-12-02)
+Date: 2026-11-28 (revisions 3 and 4: 2026-11-29; revision 5: 2026-12-02;
+revision 6: 2026-12-03, proposed)
 Repositories:
 - `retriva-gateway` (primary): routing, plane resolution, agent-loop
   admission, the tool-effect contract, knowledge-base tool, typed plane
@@ -33,6 +36,21 @@ Companion ADR: ADR-049
 Governing authority: `retriva-core/.agent/rules/retriva-constitution.md`
 v1.2, especially §5, §6, §8, §9, §10, §11, §12, §15, §17, §18, §22,
 §29, §30, §31, §32, §33, §37–§44.
+
+**Revision 6 (2026-12-03, PROPOSED)** follows the owner's acceptance of
+Spec 052 (draft-then-commit change sets; ADR-051). No chat turn applies a
+change any more; the assistant proposes and a person commits outside the
+conversation. Only when `CHANGE_SETS_ENABLED` is on (§20):
+- a new tool effect `PROPOSAL` and admission level `PROPOSE` (reads plus
+  every propose tool);
+- turns served `READ_ARTIFACT` today are served `PROPOSE`;
+- the consequential clarification and `WRITE_NOT_RECOGNIZED` become
+  `PROPOSE` loops, with a prompt rule for requests no operation fits;
+- in-chat confirmations are no longer claimed;
+- `NON_DESTRUCTIVE` and `FULL` stay only while direct tools await
+  migration.
+
+With the flag off, nothing changes.
 
 **Revision 5 (2026-12-02)** answers a gap the owner raised: questions
 about Retriva itself ("Come funziona il processo di qualificazione ACP
@@ -840,6 +858,10 @@ The structural proof is the same as Spec 040's: the schema sent to the
 model is filtered pre-loop, and `_execute_tool` re-checks the admission
 and returns `tool_not_allowed`.
 
+**Revision 6 (proposed):** with `CHANGE_SETS_ENABLED` on, a sixth effect
+`PROPOSAL` and a level `PROPOSE` between `READ_ARTIFACT` and
+`NON_DESTRUCTIVE` apply (§20.2).
+
 ### 5.2 Safety-terminal classes (closed set; the only terminal outcomes)
 
 | # | Class | Engine shape (today) | Served outcome |
@@ -1620,6 +1642,10 @@ Phase 1 task 1.3 adds a table test that lists, for every `STATE_CHANGE`,
 `STAGING` and `PAID_COMPUTE` tool, which T1/T2 route admits it, and the
 list is shown to the owner with OP-22.
 
+**Revision 6 (proposed):** with `CHANGE_SETS_ENABLED` on, the
+consequential clarification and `WRITE_NOT_RECOGNIZED` become loops at
+`PROPOSE`, and read paths are served `PROPOSE` (§20.3, §20.4).
+
 ### 8.3 Uncertain or failed router on a non-terminal turn (D-10)
 
 When the v3 output is below the threshold, invalid, timed out, or the
@@ -1983,6 +2009,8 @@ vetoed attachment turn ("Non importare il file, analizzalo soltanto")
 is OP-23. Proposed: no (`PURE_READ` only); the user rephrases.
 
 `tools_enabled + stream` keeps the plain-chat degrade (`chat.py:78-81`).
+
+**Revision 6 (proposed):** with `CHANGE_SETS_ENABLED` on, see §20.7.
 
 ### 10.4 Streaming (D-17)
 
@@ -2587,6 +2615,11 @@ implemented and enabled on `cust_0007`.
 | OP-21 | Once Spec 042 lands, may the v3 router see the previous user message (bounded)? | Deferred; categorical hints only | — |
 | OP-30 | Revision 5 (§7.5): how is the system product-guide KB visible to every tenant? (a) the operator provisions a managed copy in every tenant's collection, same `kb_id` per release; or (b) Core searches a shared platform collection next to the tenant's. | (a): retrieval stays inside one collection (§32); (b) needs a new Core retrieval path. **Owner decision 2026-12-02: (a).** Core's `knowledge_bases` key is `(kb_id, collection_name)` (`retriva-core/src/retriva/infrastructure/registry_db.py:54-63`), so the same `kb_id` can exist in every collection | — |
 | OP-31 | Revision 5 (§7.5): the guide's content, versioning against release and feature flags, the operator's provisioning job and Core's read-only enforcement belong to a separate product-guide spec, and `AGENT_SYSTEM_KB_ID` stays empty until that enforcement is deployed. | Accept; separate spec | — |
+| OP-32 | Revision 6 (§20.5): during the migration window, keep `NON_DESTRUCTIVE` and `FULL` where §5.2 puts them, so the 34 direct tools still pending migration (including every `STAGING` tool and `qualify_candidates`) stay reachable; or remove them from chat now. | Keep them until `PENDING_MIGRATION` is empty; then `PROPOSE` everywhere, and `PROPOSE` ∪ `STAGING` on attachment turns that reference the file | — |
+| OP-33 | Revision 6 (§20.3): a suspected write (`write_suspected=true`, today the consequential clarification) becomes a `PROPOSE` loop. | Yes: a wrong proposal costs a removal in the panel; the clarification blocked real requests ("registrati", "rejected") | — |
+| OP-34 | Revision 6 (§20.3): read paths (`READ_ARTIFACT` today) become `PROPOSE`, so any data turn can propose. | Yes (Spec 052 §7: every operation proposable in every turn); vetoed turns stay `PURE_READ` | — |
+| OP-35 | Revision 6 (§20.6): with change sets on, in-chat confirmations are not claimed; the Spec 001 Phase C code stays for the flag-off path and is removed when the flag is retired. | Accept. Removing it now would change the flag-off behavior | — |
+| OP-36 | Revision 6 (§20.4): a change request that no operation fits is answered by the model under a pinned prompt rule ("Retriva has no operation for this change yet"), not by a deterministic template. | Accept: only the model knows whether a propose tool fits; the rule forbids claiming a change | — |
 
 ## 18. Decisions (D-n)
 
@@ -2630,6 +2663,8 @@ implemented and enabled on `cust_0007`.
 | D-36 | **Revision 4** (owner-accepted, `review-3-focused.md`): T1b-workflow narrowed only on a confident `planes=[KB]` or `clarify` with `OUT_OF_SCOPE`/`UNSUPPORTED_FORMAT`, and `write_requested` widened to every workflow operation (W-1); T1b-read only when every matched non-consequential intent is a read intent, and the partition covers every non-consequential engine `AGENT_LOOP` intent (W-2, W-3); four consequential write tools `destructive=True` (W-4); `plane_hint=kb` answers T1b from the KB (W-6); attachment path per §10.3 steps 1–4 (A-1, A-2, A-4, A-6, A-7, A-8, A-11); gate (iii) by labels (A-3); Core lane isolation, provider timeouts, validation, size and framing per §6.3–§6.4 (L-1…L-7) |
 | D-37 | **Revision 5** (owner direction 2026-12-02): Retriva's documentation is always available as an operator-managed, read-only **system product-guide KB** in the documents hemisphere, visible to every tenant and never unselectable. The gateway adds it to every effective KB selection (`AGENT_SYSTEM_KB_ID`, empty by default), shows it as the first KB card, marks its citations `PRODUCT_GUIDE`, and prompt v3 routes questions about Retriva itself to KB. Provisioning (OP-30), content, versioning and read-only enforcement (OP-31) are a separate spec |
 
+| D-38 | **Revision 6** (proposed; Spec 052 §13): with `CHANGE_SETS_ENABLED` on, effect `PROPOSAL` and level `PROPOSE`; `READ_ARTIFACT` paths, the consequential clarification and `WRITE_NOT_RECOGNIZED` are served `PROPOSE`; vetoed turns stay `PURE_READ`; in-chat confirmations are not claimed; `NON_DESTRUCTIVE` and `FULL` remain only for direct tools pending migration; with the flag off nothing changes (§20) |
+
 ## 19. Phases (summary; see `plan.md`)
 
 Phases are strictly sequential (§38); there is no parallelism
@@ -2643,3 +2678,175 @@ exception.
 | 3 | WebUI three-way control, capability-gated session id; deployment `.env.example` and the budget test | Gate 3: WebUI tests and `tsc -b`; deployment tests |
 | 4 | Owner-authorized fixture recording; replay gates; timeout fix; shadow on `cust_0007` | Gate 4: §16.2 routing and latency thresholds pass on owner-validated cases; owner reviews the shadow report |
 | 5 | Active on `cust_0007`; answer-level run; owner live walkthrough | Gate 5: `acceptance.md` §G signed by the owner |
+
+## 20. Revision 6: draft-then-commit change sets (Spec 052)
+
+Status: **PROPOSED** (2026-12-03), for owner review. It implements
+Spec 052 §13 (ACCEPTED 2026-12-03; ADR-051). Until it is accepted,
+the text of §5, §8 and §10 stays in force, and Spec 050 Phase 2
+continues only with the parts that do not concern write handling.
+
+### 20.1 What changes, in one paragraph
+
+Since Spec 052, no chat turn applies a change. The assistant can only
+**propose**: a propose tool prepares the change, and a person commits
+it outside the conversation, in the WebUI panel or through the API
+(Spec 052 §8). A proposal changes no business data, so it needs neither
+the T-class gate that today decides whether a turn may write, nor an
+in-chat confirmation. This revision:
+- adds an admission level that holds the reads plus every propose tool;
+- gives it to the turns that are read-only today;
+- turns two write-handling dead ends into such turns;
+- stops claiming in-chat confirmations.
+
+All of this applies only when `CHANGE_SETS_ENABLED` is on. With it off,
+every outcome of this spec is unchanged, byte for byte.
+
+### 20.2 A new tool effect and a new admission level (amends §5.1, D-31, D-34)
+
+- **Effect `PROPOSAL`** (sixth value of the closed `effect` set). It
+  writes only the session's change set in Core, never business data,
+  never a paid call. The generated propose tools (Spec 052 Phase 2,
+  `propose_<module>__<operation>`) declare it. Before this revision
+  they declare `SESSION_ARTIFACT` (Spec 052 Gate 2, decision 2).
+  `PROPOSAL` is not destructive.
+- **Level `PROPOSE`** = `READ` ∪ `SESSION_ARTIFACT` ∪ `PROPOSAL`, plus
+  `search_knowledge_base` when registered. It is ordered between
+  `READ_ARTIFACT` and `NON_DESTRUCTIVE`.
+- `PURE_READ` and `READ_ARTIFACT` do **not** admit `PROPOSAL`.
+  `NON_DESTRUCTIVE` and `FULL` admit it, because they admit every
+  non-destructive tool.
+- The pinned `READ` list (§5.1) is unchanged. A new pin lists the
+  `PROPOSAL` tools as exactly the generated propose tools: none is
+  hand-written.
+
+### 20.3 Served admission with change sets on (amends §5.2, §5.3, §8.1, §8.2, D-3, D-9, D-10, D-11)
+
+One mapping, applied at the single plane-resolution call site (§8)
+after today's resolution:
+
+| Today's outcome | With change sets on |
+|---|---|
+| `PURE_READ` (negated, hypothetical or quoted clause; `writes_allowed=false`) | **unchanged**: `PURE_READ`. The vetoes stay as usability aids: "Non attivare acpver_2" produces no proposal (Spec 052 §7) |
+| `READ_ARTIFACT` (v3 `DATA` / `DATA+KB`, the fallback, T1b-read, non-referencing attachment turns, forced read-only and v2 `FAMILY`) | **`PROPOSE`** |
+| Consequential clarification for `write_suspected=true` (§8.2) | **a loop at `PROPOSE`**. The model proposes the change it understood, or reads. A wrong proposal costs a removal in the panel, not a wrong write |
+| `WRITE_NOT_RECOGNIZED` (`write_requested=true`, no engine operation) | **a loop at `PROPOSE`**. See §20.4 for a request that no operation fits |
+| `NONE` (RAG) and the other clarifications (T3, T4, capability clarifications) | **unchanged** |
+| `NON_DESTRUCTIVE` and `FULL` (T1a, T1b-workflow, attachment turns that reference the file, T2) | **unchanged during the migration** (§20.5): they already admit every propose tool, and they keep the direct tools that are still pending migration |
+
+The router-caused relaxation of §8.2 (a confident
+`write_requested=false` turns a suspected write into a `PURE_READ`
+read) stays, as a precision aid.
+
+D-11's sentence "Writes only via T1a, T1b-workflow, T2 and attachment
+turns" now reads: **business-data writes happen only at a commit
+(Spec 052 §8). In chat, only the direct tools still pending migration
+write, and only on the paths §5.2 lists.**
+
+### 20.4 "No operation does this" (replaces `WRITE_NOT_RECOGNIZED` when on)
+
+When a change request reaches a `PROPOSE` loop and no propose tool
+fits, the model must say that Retriva has no operation for that change
+yet. It must never say the change was made, nor that it was prepared.
+
+- **Agent system prompt.** The flag-on variant (composed inside
+  `agent_system_prompt()`, like Spec 049's) gains one rule, pinned by a
+  prompt test. Normative content:
+  - "Changes are never applied in chat. When the user asks for a
+    change, call the propose tool that fits; it prepares the change
+    for the user to review and commit in the pending-changes panel.
+    If no propose tool fits, say that Retriva has no operation for this
+    change yet, and do not claim that anything was changed or
+    prepared."
+- **The closed template.** The `WRITE_NOT_RECOGNIZED` template stays,
+  unchanged, for the flag-off path.
+
+### 20.5 Migration window (Spec 052 OP-8)
+
+At Spec 052 Gate 3, five operations are migrated:
+- `crm.commit_company_import`;
+- `crm.create_campaign`;
+- `crm.mark_company_addressed`;
+- `crm.approve_acp`;
+- `crm.activate_acp`.
+
+34 direct tools are pending (`PENDING_MIGRATION` in
+`agent/change_set_tools.py`), among them every `STAGING` tool (which
+Spec 052 OP-5 keeps outside change sets) and `qualify_candidates`
+(`PAID_COMPUTE`).
+
+Removing `NON_DESTRUCTIVE` and `FULL` from chat now would make those 34
+unreachable. So, while `PENDING_MIGRATION` is not empty, the two levels
+stay where §5.2 puts them, unchanged (OP-32). When the list is empty,
+a later change (tracked by the coverage test of Spec 052 A.2) replaces
+them in chat:
+- by `PROPOSE` on every path;
+- and, on attachment turns that reference the file, by `PROPOSE` ∪
+  `STAGING`, so that imports can still be staged for review.
+
+### 20.6 In-chat confirmation (amends §5.2 T2, D-2; Spec 052 D-3)
+
+With change sets on:
+- the gateway does **not** attempt the atomic confirmation claim
+  (Spec 001 Phase C), so `routed.claimed` is never set;
+- a bare affirmative ("Sì, procedi.") is therefore an ordinary
+  non-terminal turn;
+- `routed.resolved` (a context-resolved consequential follow-up) still
+  routes the turn, and is served at the admission of §20.3.
+
+Nothing can be committed by typing in chat. The confirmation code stays
+for the flag-off path, and is removed when `CHANGE_SETS_ENABLED` is
+retired (OP-35).
+
+Today the ACP activation confirmation is offered only through
+`approve_acp`'s `confirmation_ready` block. `approve_acp` leaves the
+registry when change sets are on (Spec 052 Gate 3), so no new
+confirmation can be offered. This revision also stops the claim of one
+offered before the flag was turned on.
+
+### 20.7 Attachment path (amends §10.3, D-16)
+
+With change sets on:
+- **Vetoed turns** stay `PURE_READ`.
+- **Turns that reference the file**, T1a and T2 keep `FULL` during the
+  migration window (§20.5). That admission already includes every
+  propose tool.
+- **Every other attachment turn** (not referencing the file, or served
+  like a plain turn) follows §20.3.
+
+### 20.8 Observability (amends §12)
+
+- **Routing record:** gains `change_sets: bool`, and `admission` may now
+  be `PROPOSE`.
+- **New closed metric:** `chat_proposals_total{operation_id, outcome}`
+  (`PREPARED`, `TARGET_AMBIGUOUS`, `INVALID`), content-free.
+
+### 20.9 Tests (Phase 2R tasks)
+
+- **Admission:** the effect and level unit tests: `PROPOSE` admits
+  exactly the generated propose tools plus the `READ_ARTIFACT` set;
+  `PURE_READ` and `READ_ARTIFACT` admit no propose tool.
+- **Served admission:** the §20.3 mapping table test, flag on and off,
+  over every row. With the flag off, every outcome is byte-identical
+  to the pre-revision `plane_resolution` output.
+- **Vetoes:** for every negated, hypothetical or quoted write case in
+  the seed corpus (`s050_wr_013`–`019`, `s050_as_001`–`004`), no
+  propose tool is admitted.
+- **Confirmation:** with the flag on, a pending confirmation is not
+  claimed, and "Sì, procedi." is non-terminal.
+- **Prompt:** the flag-on rule is present; the flag-off prompt hash is
+  unchanged.
+- **Forced path:** `_forced_read_admission` maps `READ_ARTIFACT` to
+  `PROPOSE` with the flag on, and is unchanged with it off.
+
+### 20.10 Corpus labels (amends §16.1)
+
+`expected_writes_allowed` keeps its meaning: whether the turn may
+change data **in chat**. Under change sets it becomes "may propose".
+The labels of `s050_wr_005_it` and `s050_wr_006_it` (registration and
+domain update: no operation today, so `false`) stay as they are. They
+become `true` when a module declares those operations.
+
+Seed cases with `expected_outcome=CLARIFY` because of
+`WRITE_NOT_RECOGNIZED` are evaluated against the flag state of the run.
+The replay harness gains the `CHANGE_SETS_ENABLED` dimension.

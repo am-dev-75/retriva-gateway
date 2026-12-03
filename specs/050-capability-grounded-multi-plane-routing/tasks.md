@@ -544,6 +544,32 @@ enforcement is deployed there (OP-31).
 - [ ] 3.R5.1 WebUI: the system KB is shown as a fixed, non-removable
       selection in the KB picker.
 
+## Phase 2R: Revision 6, change sets (Spec 052 §13; PROPOSED)
+
+Starts only after the owner accepts revision 6 (§20). Every item is
+behind `CHANGE_SETS_ENABLED`; with it off every outcome is unchanged.
+
+- [ ] 2R.1 `agent/tool_effects.py`: effect `PROPOSAL`; level `PROPOSE`
+      (`READ` ∪ `SESSION_ARTIFACT` ∪ `PROPOSAL`, plus the KB tool),
+      ordered between `READ_ARTIFACT` and `NON_DESTRUCTIVE`; the
+      `PROPOSAL` pin (exactly the generated propose tools).
+- [ ] 2R.2 `agent/change_set_tools.py`: propose tools declare
+      `PROPOSAL` (they declare `SESSION_ARTIFACT` until then).
+- [ ] 2R.3 `core/routing/plane_resolution.py`: the §20.3 mapping after
+      today's resolution, flag on only; the mapping table test.
+- [ ] 2R.4 `api/v2/chat.py`: `_forced_read_admission` and the v2
+      `FAMILY` read path map `READ_ARTIFACT` to `PROPOSE` with the flag
+      on; the confirmation claim is skipped with the flag on (§20.6).
+- [ ] 2R.5 `agent/loop.py`: the flag-on prompt rule (§20.4) inside
+      `agent_system_prompt()`; prompt hash pinned for flag off.
+- [ ] 2R.6 Routing record `change_sets` and `admission=PROPOSE`; the
+      `chat_proposals_total` metric (§20.8).
+- [ ] 2R.7 Veto test over the seed's negated, hypothetical and quoted
+      write cases; the replay harness gains the flag dimension (§20.10).
+- [ ] 2R.8 **Gate 2R:** the tests of §20.9; full gateway suite; flag-off
+      byte identity (registry, schemas, card digest, prompt hash,
+      `plane_resolution` outputs).
+
 ## Phase 3: WebUI and deployment
 
 Entry: Gate 2 passed.
