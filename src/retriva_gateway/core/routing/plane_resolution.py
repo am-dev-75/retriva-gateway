@@ -22,7 +22,7 @@ Invariants (spec §5.3, §8.1):
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional, Tuple
 
 from retriva_gateway.agent.tool_effects import Admission
@@ -166,7 +166,51 @@ def _non_terminal(verdict: SafetyVerdict, decision,
                       families=(), plane_source="fallback")
 
 
+#: Spec 050 revision 6 (§20.3): the write-handling outcomes that become a
+#: PROPOSE loop when change sets are on (a proposal changes no data).
+_PROPOSABLE_CLARIFICATIONS = frozenset({
+    CLARIFY_CONSEQUENTIAL, WRITE_NOT_RECOGNIZED, ATTACHMENT_WRITE_UNCLEAR})
+
+
+def with_change_sets(resolution: Resolution,
+                     verdict: SafetyVerdict) -> Resolution:
+    """The revision 6 mapping (§20.3), applied after today's resolution.
+
+    - a read loop (``READ_ARTIFACT``) becomes ``PROPOSE``;
+    - the consequential clarification, ``WRITE_NOT_RECOGNIZED`` and the
+      attachment-aware clarification become a ``PROPOSE`` loop, unless a
+      clause is negated, hypothetical or quoted (the vetoes stay);
+    - everything else is unchanged: ``PURE_READ``, RAG, the other
+      clarifications, and the ``NON_DESTRUCTIVE`` / ``FULL`` paths that
+      carry the direct tools still pending migration (§20.5).
+    """
+    if (resolution.kind == LOOP
+            and resolution.admission == Admission.READ_ARTIFACT.value):
+        return replace(resolution, admission=Admission.PROPOSE.value)
+    if (resolution.kind in _PROPOSABLE_CLARIFICATIONS
+            and not verdict.vetoed):
+        return Resolution(LOOP, Admission.PROPOSE.value, planes=("DATA",),
+                          plane_source=resolution.plane_source)
+    return resolution
+
+
 def resolve_planes(verdict: SafetyVerdict, *, path: str, mode: str,
+                   decision=None, threshold: float = 0.60,
+                   plain_verdict: Optional[SafetyVerdict] = None,
+                   change_sets: bool = False
+                   ) -> Resolution:
+    """The served outcome for one turn; with ``change_sets`` (Spec 050
+    revision 6, ``CHANGE_SETS_ENABLED``) the §20.3 mapping is applied to
+    today's outcome.  Off: exactly today's outcome."""
+    served = _resolve_today(verdict, path=path, mode=mode,
+                            decision=decision, threshold=threshold,
+                            plain_verdict=plain_verdict)
+    if not change_sets:
+        return served
+    return with_change_sets(served, verdict)
+
+
+def _resolve_today(verdict: SafetyVerdict, *, path: str, mode: str,
                    decision=None, threshold: float = 0.60,
                    plain_verdict: Optional[SafetyVerdict] = None
                    ) -> Resolution:
@@ -234,7 +278,7 @@ def resolve_planes(verdict: SafetyVerdict, *, path: str, mode: str,
                 and decision.attachment_referenced is False):
             # Served exactly like the same message without an attachment,
             # from the plain-turn verdict (A-1), keeping its source (A-8).
-            served = resolve_planes(plain_verdict, path="auto", mode=mode,
+            served = _resolve_today(plain_verdict, path="auto", mode=mode,
                                     decision=decision, threshold=threshold)
             if served.kind == WRITE_NOT_RECOGNIZED:
                 return Resolution(ATTACHMENT_WRITE_UNCLEAR,

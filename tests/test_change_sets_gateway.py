@@ -164,7 +164,7 @@ def test_flag_on_adds_one_propose_tool_per_declaration(catalog, flag_on):
     registry = build_default_tool_registry()
     tool = registry.get("propose_crm__update_organization_domain")
     assert tool is not None
-    assert tool.effect == "SESSION_ARTIFACT" and tool.destructive is False
+    assert tool.effect == "PROPOSAL" and tool.destructive is False
     assert tool.parameters == DECL["params_schema"]
     assert "nothing changes until a person commits it" in tool.description
     derive_cards(registry)          # the KB card accepts the new tools

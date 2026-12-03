@@ -18,8 +18,10 @@ operation; CRM in Phase 3).  ``STAGING`` stays outside change sets
 from __future__ import annotations
 
 import re
+import threading
 import time
-from typing import Any, Dict, List, Optional
+from collections import Counter
+from typing import Any, Dict, List, Optional, Tuple
 
 from loguru import logger
 
@@ -136,6 +138,25 @@ def _well_formed(decl: Dict[str, Any]) -> bool:
 
 operation_catalog = OperationCatalog()
 
+#: ``chat_proposals_total{operation_id, outcome}`` (Spec 050 revision 6
+#: §20.8): content-free; the operation id is a declared one and the
+#: outcome is closed.
+PROPOSAL_OUTCOMES = ("PREPARED", "TARGET_AMBIGUOUS", "INVALID")
+_proposals: Counter = Counter()
+_proposals_lock = threading.Lock()
+
+
+def _count_proposal(operation_id: str, outcome: str) -> None:
+    if outcome not in PROPOSAL_OUTCOMES:
+        raise ValueError(f"unknown proposal outcome: {outcome!r}")
+    with _proposals_lock:
+        _proposals[(operation_id, outcome)] += 1
+
+
+def chat_proposals_total() -> Dict[Tuple[str, str], int]:
+    with _proposals_lock:
+        return dict(_proposals)
+
 
 def _summarize(change_set: Dict[str, Any], item_id: str) -> Dict[str, Any]:
     item = next((i for i in change_set.get("items", [])
@@ -174,18 +195,21 @@ def build_propose_tool(decl: Dict[str, Any], client=None):
             detail = exc.detail if isinstance(exc.detail, dict) else {}
             code = detail.get("code")
             if code == "target_ambiguous":
+                _count_proposal(operation_id, "TARGET_AMBIGUOUS")
                 return {"status": "TARGET_AMBIGUOUS",
                         "candidates": detail.get("candidates", []),
                         "message": ("More than one record matches. Ask the "
                                     "user which one they mean; nothing was "
                                     "prepared.")}
             if code == "change_invalid":
+                _count_proposal(operation_id, "INVALID")
                 return {"status": "INVALID",
                         "message": detail.get("message", "")}
             raise ToolExecutionError(
                 code or "change_set_unavailable",
                 "the change could not be prepared",
                 http_status=exc.status)
+        _count_proposal(operation_id, "PREPARED")
         return _summarize(out.get("change_set", {}), out.get("item_id"))
 
     return ToolDefinition(
@@ -194,8 +218,8 @@ def build_propose_tool(decl: Dict[str, Any], client=None):
         parameters=decl["params_schema"],
         execute=execute,
         # Proposing writes only the session's change set, never business
-        # data (Spec 052 §7; the PROPOSE admission level is Phase 5).
-        effect=ToolEffect.SESSION_ARTIFACT.value,
+        # data (Spec 052 §7; Spec 050 revision 6 §20.2).
+        effect=ToolEffect.PROPOSAL.value,
         destructive=False,
     )
 

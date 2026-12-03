@@ -490,11 +490,27 @@ def _presence_prompt_variant(base: str) -> str:
 AGENT_SYSTEM_PROMPT_PRESENCE = _presence_prompt_variant(AGENT_SYSTEM_PROMPT)
 
 
+#: Spec 050 revision 6 (§20.4; pinned): how change requests are handled
+#: when change sets are on.  Appended to the configured prompt; with the
+#: flag off the prompt is unchanged.
+CHANGE_SETS_PROMPT_RULE = (
+    "\n\nChanges are never applied in chat. When the user asks for a "
+    "change, call the propose tool that fits; it prepares the change for "
+    "the user to review and commit in the pending-changes panel. If no "
+    "propose tool fits, say that Retriva has no operation for this change "
+    "yet, and do not claim that anything was changed or prepared.")
+
+
 def agent_system_prompt() -> str:
-    """The system prompt for the current configuration (Spec 049 D-14)."""
+    """The system prompt for the current configuration (Spec 049 D-14;
+    Spec 050 revision 6 §20.4)."""
     if getattr(settings, "AGENT_CRM_PRESENCE_TOOLS_ENABLED", False):
-        return AGENT_SYSTEM_PROMPT_PRESENCE
-    return AGENT_SYSTEM_PROMPT
+        prompt = AGENT_SYSTEM_PROMPT_PRESENCE
+    else:
+        prompt = AGENT_SYSTEM_PROMPT
+    if getattr(settings, "CHANGE_SETS_ENABLED", False):
+        return prompt + CHANGE_SETS_PROMPT_RULE
+    return prompt
 
 
 class AgentLoopError(Exception):
@@ -546,9 +562,8 @@ def _effective_admission(admission: Optional[str],
     if admission is None:
         return legacy
     explicit = coerce_admission(admission)
-    order = (Admission.NONE, Admission.PURE_READ, Admission.READ_ARTIFACT,
-             Admission.NON_DESTRUCTIVE, Admission.FULL)
-    return min(explicit, legacy, key=order.index)
+    from retriva_gateway.agent.tool_effects import ADMISSION_ORDER
+    return min(explicit, legacy, key=ADMISSION_ORDER.index)
 
 
 async def _execute_tool(

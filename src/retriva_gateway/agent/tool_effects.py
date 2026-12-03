@@ -35,6 +35,10 @@ class ToolEffect(str, Enum):
     STAGING = "STAGING"
     PAID_COMPUTE = "PAID_COMPUTE"
     STATE_CHANGE = "STATE_CHANGE"
+    #: Spec 050 revision 6 (§20.2): writes only the session's change set
+    #: (Spec 052), never business data and never a paid call.  Declared
+    #: by the generated propose tools only.
+    PROPOSAL = "PROPOSAL"
 
 
 TOOL_EFFECTS = frozenset(e.value for e in ToolEffect)
@@ -46,6 +50,8 @@ class Admission(str, Enum):
     NONE = "NONE"
     PURE_READ = "PURE_READ"
     READ_ARTIFACT = "READ_ARTIFACT"
+    #: Spec 050 revision 6 (§20.2): reads plus every propose tool.
+    PROPOSE = "PROPOSE"
     NON_DESTRUCTIVE = "NON_DESTRUCTIVE"
     FULL = "FULL"
 
@@ -55,7 +61,15 @@ _EFFECTS_FOR = {
     Admission.PURE_READ: frozenset({ToolEffect.READ.value}),
     Admission.READ_ARTIFACT: frozenset({ToolEffect.READ.value,
                                         ToolEffect.SESSION_ARTIFACT.value}),
+    Admission.PROPOSE: frozenset({ToolEffect.READ.value,
+                                  ToolEffect.SESSION_ARTIFACT.value,
+                                  ToolEffect.PROPOSAL.value}),
 }
+
+#: Narrow-to-wide order of the levels (revision 6 adds PROPOSE).
+ADMISSION_ORDER = (Admission.NONE, Admission.PURE_READ,
+                   Admission.READ_ARTIFACT, Admission.PROPOSE,
+                   Admission.NON_DESTRUCTIVE, Admission.FULL)
 
 
 def validate_effect(effect: str, destructive: bool, name: str) -> None:

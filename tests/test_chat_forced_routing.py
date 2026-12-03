@@ -401,8 +401,14 @@ async def test_v2_family_path_passes_read_artifact(monkeypatch):
     fake = AsyncMock(return_value=JSONResponse(content={"ok": True}))
     monkeypatch.setattr(chat_mod, "_agent_chat", fake)
     source = __import__("inspect").getsource(chat_mod._resolve_semantic)
-    assert "admission=Admission.READ_ARTIFACT.value" in source
+    assert "admission=_family_admission()" in source
     assert "read_only_only=True" not in source
+    # Flag off: READ_ARTIFACT (D-32); on: PROPOSE (Spec 050 revision 6).
+    from retriva_gateway.config import settings as _settings
+    monkeypatch.setattr(_settings, "CHANGE_SETS_ENABLED", False)
+    assert chat_mod._family_admission() == Admission.READ_ARTIFACT.value
+    monkeypatch.setattr(_settings, "CHANGE_SETS_ENABLED", True)
+    assert chat_mod._family_admission() == Admission.PROPOSE.value
 
 
 @pytest.mark.parametrize("admission", [Admission.READ_ARTIFACT])

@@ -295,6 +295,11 @@ def _phase_c(routed: PhaseBChatRoute, result: DeterministicResult,
             and ReasonCode.NO_DETERMINISTIC_MATCH
             in result.reason_codes
             and is_bare_affirmative_message(message)):
+        if settings.CHANGE_SETS_ENABLED:
+            # Spec 050 revision 6 (§20.6; Spec 052 D-3): nothing is
+            # confirmed by typing in chat.  No claim is attempted; the
+            # bare affirmative stays an ordinary non-terminal turn.
+            return routed
         claim = registry.claim(key, routing.principal_id)
         return _claim_route(claim)
 

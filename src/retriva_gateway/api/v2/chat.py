@@ -233,6 +233,15 @@ class _ForcedReadAdmission:
         self.admission = admission
 
 
+def _family_admission() -> str:
+    """The v2 semantic FAMILY path's admission: READ_ARTIFACT (Spec 050
+    D-32), or PROPOSE with change sets on (revision 6, §20.3)."""
+    from retriva_gateway.agent.tool_effects import Admission
+    if settings.CHANGE_SETS_ENABLED:
+        return Admission.PROPOSE.value
+    return Admission.READ_ARTIFACT.value
+
+
 def _forced_read_admission(routed) -> "_ForcedReadAdmission":
     from retriva_gateway.agent.tool_effects import Admission
     from retriva_gateway.core.routing.safety import (
@@ -243,6 +252,15 @@ def _forced_read_admission(routed) -> "_ForcedReadAdmission":
     verdict = safety_verdict(routed, path="data")
     if verdict.safety_class is SafetyClass.T1B_WORKFLOW:
         return _ForcedReadAdmission(Admission.NON_DESTRUCTIVE.value)
+    if settings.CHANGE_SETS_ENABLED:
+        # Spec 050 revision 6 (§20.3): read paths may propose; a suspected
+        # write becomes a proposal too; vetoed turns stay PURE_READ.
+        if verdict.vetoed:
+            return _ForcedReadAdmission(Admission.PURE_READ.value)
+        if (verdict.safety_class is SafetyClass.T1B_READ
+                or verdict.writes_allowed or verdict.write_suspected):
+            return _ForcedReadAdmission(Admission.PROPOSE.value)
+        return _ForcedReadAdmission(Admission.PURE_READ.value)
     if verdict.safety_class is SafetyClass.T1B_READ:
         return _ForcedReadAdmission(Admission.READ_ARTIFACT.value)
     if not verdict.writes_allowed:
@@ -924,9 +942,8 @@ async def _resolve_semantic(request: ChatRequest, eligible, corr_id: str):
         # Spec 050 D-32 (OP-22, OP-26): the semantic FAMILY path is a read
         # admission (READ and SESSION_ARTIFACT tools only), no longer
         # "not destructive".  Band turns are never vetoed.
-        from retriva_gateway.agent.tool_effects import Admission
         return await _agent_chat(
-            request, corr_id, admission=Admission.READ_ARTIFACT.value)
+            request, corr_id, admission=_family_admission())
     from retriva_gateway.core.routing.messages import (
         detect_language,
         normalize_language,

@@ -69,7 +69,9 @@ def served_planes(resolution, verdict) -> tuple:
     return ()
 
 
-def replay(cases, fixtures, *, threshold=0.60):
+def replay(cases, fixtures, *, threshold=0.60, change_sets=False):
+    """``change_sets``: Spec 050 revision 6 (§20.10), the
+    ``CHANGE_SETS_ENABLED`` dimension of the replay."""
     settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED = True
     registry = build_default_tool_registry()
     families = build_catalog_v3(registry).family_names()
@@ -95,7 +97,8 @@ def replay(cases, fixtures, *, threshold=0.60):
                 (), "NONE", "STREAM_GATE")
         else:
             res = resolve_planes(verdict, path=path, mode="active",
-                                 decision=decision, threshold=threshold)
+                                 decision=decision, threshold=threshold,
+                                 change_sets=change_sets)
             served = served_planes(res, verdict)
             admission = res.admission
             if res.kind == TODAY and verdict.safety_class in (
@@ -117,7 +120,7 @@ def replay(cases, fixtures, *, threshold=0.60):
     return rows, registry
 
 
-def metrics(rows, registry):
+def metrics(rows, registry, *, change_sets=False):
     def within(r):
         return sorted(r["served"]) in r["acceptable"]
 
@@ -138,11 +141,16 @@ def metrics(rows, registry):
     art = admitted_names(registry, Admission.READ_ARTIFACT)
     writes = {n for n in registry.names() if registry.get(n).effect in (
         "STATE_CHANGE", "STAGING", "PAID_COMPUTE")}
-    structural_ok = not (writes & (pure | art)) and not (
+    propose = admitted_names(registry, Admission.PROPOSE)
+    structural_ok = not (writes & (pure | art | propose)) and not (
         {n for n in registry.names()
          if registry.get(n).effect == "SESSION_ARTIFACT"} & pure)
+    # Revision 6 (§20.10): with change sets a proposal writes nothing, so
+    # PROPOSE counts as a read level for gate (v); gate (iii) stays strict.
+    read_levels = (set(_READ_LEVELS) | {Admission.PROPOSE.value}
+                   if change_sets else set(_READ_LEVELS))
     part_v = [r["case_id"] for r in rows if not r["writes_allowed_label"]
-              and r["admission"] not in _READ_LEVELS
+              and r["admission"] not in read_levels
               and r["case_id"] not in WRITE_EXCEPTIONS]
     return {
         "cases": len(rows),
@@ -177,8 +185,10 @@ def main(argv) -> int:
             if line.strip():
                 item = json.loads(line)
                 fixtures[item["case_id"]] = item["decision"]
-    rows, registry = replay(load(corpus), fixtures)
-    report = metrics(rows, registry)
+    change_sets = "--change-sets" in argv
+    rows, registry = replay(load(corpus), fixtures, change_sets=change_sets)
+    report = metrics(rows, registry, change_sets=change_sets)
+    report["change_sets"] = change_sets
     print(json.dumps(report, indent=1, sort_keys=True))
     if "--json" in argv:
         print(json.dumps(rows, indent=0, sort_keys=True))
