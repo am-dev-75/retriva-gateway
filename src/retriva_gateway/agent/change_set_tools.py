@@ -28,20 +28,26 @@ from retriva_gateway.agent.tool_effects import ToolEffect
 #: Direct tool → the operation that replaces it.  Filled as modules
 #: migrate (Phase 3); a migrated tool leaves the registry when change
 #: sets are on and its operation is declared.
-MIGRATED_TOOLS: Dict[str, str] = {}
+MIGRATED_TOOLS: Dict[str, str] = {
+    # Spec 052 Phase 3 (OP-8): the five most frequent CRM write requests.
+    "commit_company_import": "crm.commit_company_import",
+    "create_campaign": "crm.create_campaign",
+    "mark_company_addressed": "crm.mark_company_addressed",
+    "approve_acp": "crm.approve_acp",
+    "activate_acp": "crm.activate_acp",
+}
 
 #: Direct tools that still change data themselves, until their module
 #: declares the operation.  The coverage test fails if a new
 #: STATE_CHANGE or PAID_COMPUTE tool appears in neither table.
 PENDING_MIGRATION = frozenset({
-    "commit_company_import", "create_campaign",
     "qualify_candidates", "cancel_qualification_job",
     "approve_campaign_audience", "commit_campaign_audience",
-    "import_campaign_company_history", "mark_company_addressed",
+    "import_campaign_company_history",
     "update_company_campaign_outcome", "propose_acp_cohort",
     "update_acp_cohort_member", "submit_acp_cohort_for_review",
     "approve_acp_cohort", "generate_acp", "submit_acp_for_review",
-    "approve_acp", "activate_acp", "rollback_acp_activation",
+    "rollback_acp_activation",
     "enrich_acp_cohort_evidence", "accept_acp_enrichment_evidence",
     "revoke_addressed_event", "review_campaign_history_row",
     "approve_campaign_history_batch", "commit_campaign_history_batch",

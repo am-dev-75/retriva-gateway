@@ -116,6 +116,25 @@ def test_every_direct_write_tool_is_migrated_or_pending():
     assert cst.PENDING_MIGRATION <= governed, "stale pending entries"
 
 
+def test_phase3_crm_operations_are_migrated(catalog, flag_on, monkeypatch):
+    expected = {
+        "commit_company_import": "crm.commit_company_import",
+        "create_campaign": "crm.create_campaign",
+        "mark_company_addressed": "crm.mark_company_addressed",
+        "approve_acp": "crm.approve_acp",
+        "activate_acp": "crm.activate_acp",
+    }
+    assert cst.MIGRATED_TOOLS == expected
+    assert len(cst.PENDING_MIGRATION) == 34
+    declared = [dict(DECL, operation_id=op) for op in expected.values()]
+    monkeypatch.setattr(cst, "operation_catalog", cst.OperationCatalog())
+    cst.operation_catalog.set(declared)
+    names = set(build_default_tool_registry().names())
+    assert not set(expected) & names                 # direct tools gone
+    assert {cst.tool_name(op) for op in expected.values()} <= names
+    assert "rollback_acp_activation" in names        # still pending
+
+
 def test_staging_stays_outside_change_sets():
     staging = {t.name for t in build_crm_tools() if t.effect == "STAGING"}
     assert staging and not staging & cst.PENDING_MIGRATION
@@ -135,6 +154,8 @@ def test_undeclared_migration_keeps_the_direct_tool(catalog, flag_on,
     monkeypatch.setitem(cst.MIGRATED_TOOLS, "create_campaign",
                         "crm.not_declared")
     assert "create_campaign" in build_default_tool_registry().names()
+    # Core without the CRM operations: every direct tool stays.
+    assert "approve_acp" in build_default_tool_registry().names()
 
 
 # --- propose tools ---------------------------------------------------------------
