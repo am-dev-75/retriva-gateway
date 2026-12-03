@@ -549,26 +549,67 @@ enforcement is deployed there (OP-31).
 Revision 6 (§20) accepted by the owner on 2026-12-03. Every item is
 behind `CHANGE_SETS_ENABLED`; with it off every outcome is unchanged.
 
-- [ ] 2R.1 `agent/tool_effects.py`: effect `PROPOSAL`; level `PROPOSE`
+- [x] 2R.1 `agent/tool_effects.py`: effect `PROPOSAL`; level `PROPOSE`
       (`READ` ∪ `SESSION_ARTIFACT` ∪ `PROPOSAL`, plus the KB tool),
       ordered between `READ_ARTIFACT` and `NON_DESTRUCTIVE`; the
       `PROPOSAL` pin (exactly the generated propose tools).
-- [ ] 2R.2 `agent/change_set_tools.py`: propose tools declare
+- [x] 2R.2 `agent/change_set_tools.py`: propose tools declare
       `PROPOSAL` (they declare `SESSION_ARTIFACT` until then).
-- [ ] 2R.3 `core/routing/plane_resolution.py`: the §20.3 mapping after
+- [x] 2R.3 `core/routing/plane_resolution.py`: the §20.3 mapping after
       today's resolution, flag on only; the mapping table test.
-- [ ] 2R.4 `api/v2/chat.py`: `_forced_read_admission` and the v2
+- [x] 2R.4 `api/v2/chat.py`: `_forced_read_admission` and the v2
       `FAMILY` read path map `READ_ARTIFACT` to `PROPOSE` with the flag
       on; the confirmation claim is skipped with the flag on (§20.6).
-- [ ] 2R.5 `agent/loop.py`: the flag-on prompt rule (§20.4) inside
+- [x] 2R.5 `agent/loop.py`: the flag-on prompt rule (§20.4) inside
       `agent_system_prompt()`; prompt hash pinned for flag off.
-- [ ] 2R.6 Routing record `change_sets` and `admission=PROPOSE`; the
+- [x] 2R.6 Routing record `change_sets` and `admission=PROPOSE`; the
       `chat_proposals_total` metric (§20.8).
-- [ ] 2R.7 Veto test over the seed's negated, hypothetical and quoted
+- [x] 2R.7 Veto test over the seed's negated, hypothetical and quoted
       write cases; the replay harness gains the flag dimension (§20.10).
-- [ ] 2R.8 **Gate 2R:** the tests of §20.9; full gateway suite; flag-off
+- [x] 2R.8 **Gate 2R:** the tests of §20.9; full gateway suite; flag-off
       byte identity (registry, schemas, card digest, prompt hash,
       `plane_resolution` outputs).
+
+### Gate 2R evidence (2026-12-03): PASSED
+
+- **Implementation:** `27a2a0e058f845f7992fd5da0aa82717a398a0f5`.
+- **`tests/test_change_sets_routing.py`:** 25 passed. It covers every
+  §20.9 item:
+  - the effect and the level;
+  - the `PROPOSAL` pin;
+  - the full mapping table over every combination of verdict, router
+    decision, path and mode. With the flag off it equals today; with it
+    on, the mapping; and it never yields a new write level;
+  - the 11 negated, hypothetical and quoted seed write cases
+    (`s050_wr_013`–`019`, `s050_as_001`–`004`), which propose nothing;
+  - the claim not attempted with the flag on, and made with it off;
+  - the forced admission; the prompt rule; the counter.
+- **Byte identity with the flag off:** the tool fingerprint, the card
+  digest and the prompt hash still match their pins in
+  `tests/test_presence_tools.py`. The FAMILY admission is checked in
+  both states (`tests/test_chat_forced_routing.py`).
+- **Full gateway suite:** 1477 passed, 3 failed (the known baseline
+  failures).
+- **Replay** (`eval/plane_routing/replay.py`, with and without
+  `--change-sets`):
+  - No router fixtures are recorded yet (Phase 4), so every turn takes
+    the no-fixture fallback.
+  - Gate (iii) has no violation and gate (iv) is structurally clean in
+    both flag states.
+  - The gate (v) list is identical in both states, so change sets add
+    nothing to it.
+- **Deferred:** the routing record's `change_sets` field (§20.8). The
+  record itself is Phase 2 task 2.11 and does not exist yet; the field
+  is added with it. 2R.6 delivered the metric
+  (`chat_proposals_total`, a content-free counter in
+  `agent/change_set_tools.py`, because the closed metrics registry
+  allows only closed label values).
+- **Implementation decisions:**
+  1. On the forced (`data`) path, a suspected write that is not vetoed
+     becomes `PROPOSE`, consistent with the §20.3 mapping on that path.
+  2. A vetoed turn whose outcome today is the consequential
+     clarification keeps the clarification. Only non-vetoed write
+     clarifications become `PROPOSE` loops.
 
 ## Phase 3: WebUI and deployment
 
