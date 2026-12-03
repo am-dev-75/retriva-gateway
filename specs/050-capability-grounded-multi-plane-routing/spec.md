@@ -7,7 +7,8 @@ every open point in §17 accepted at its proposed default. **Revision 4**
 (`review-3-focused.md`); the owner accepted every amendment.
 **Revision 5** (2026-12-02) adds the operator-managed product-guide
 knowledge base (§7.5, D-37), on the owner's direction. **Revision 6**
-(2026-12-03, **PROPOSED**, awaiting owner review) adapts write handling
+(2026-12-03, **ACCEPTED** by the owner the same day, with OP-32–OP-36
+at their proposed defaults) adapts write handling
 to Spec 052's draft-then-commit change sets (§20, D-38, OP-32–OP-36). Phase 1 onward
 is authorized through the gates in `plan.md`; Phase 4 (shadow on
 `cust_0007`, live fixtures) and Phase 5 (active, walkthrough) remain
@@ -16,7 +17,7 @@ Number: 050 (project-wide specification sequence; allocated
 2026-11-28 in `retriva-core/docs/governance/spec-adr-registry.yaml`
 before first presentation, Constitution §43)
 Date: 2026-11-28 (revisions 3 and 4: 2026-11-29; revision 5: 2026-12-02;
-revision 6: 2026-12-03, proposed)
+revision 6: 2026-12-03, accepted)
 Repositories:
 - `retriva-gateway` (primary): routing, plane resolution, agent-loop
   admission, the tool-effect contract, knowledge-base tool, typed plane
@@ -37,7 +38,7 @@ Governing authority: `retriva-core/.agent/rules/retriva-constitution.md`
 v1.2, especially §5, §6, §8, §9, §10, §11, §12, §15, §17, §18, §22,
 §29, §30, §31, §32, §33, §37–§44.
 
-**Revision 6 (2026-12-03, PROPOSED)** follows the owner's acceptance of
+**Revision 6 (2026-12-03, ACCEPTED)** follows the owner's acceptance of
 Spec 052 (draft-then-commit change sets; ADR-051). No chat turn applies a
 change any more; the assistant proposes and a person commits outside the
 conversation. Only when `CHANGE_SETS_ENABLED` is on (§20):
@@ -858,7 +859,7 @@ The structural proof is the same as Spec 040's: the schema sent to the
 model is filtered pre-loop, and `_execute_tool` re-checks the admission
 and returns `tool_not_allowed`.
 
-**Revision 6 (proposed):** with `CHANGE_SETS_ENABLED` on, a sixth effect
+**Revision 6:** with `CHANGE_SETS_ENABLED` on, a sixth effect
 `PROPOSAL` and a level `PROPOSE` between `READ_ARTIFACT` and
 `NON_DESTRUCTIVE` apply (§20.2).
 
@@ -1642,7 +1643,7 @@ Phase 1 task 1.3 adds a table test that lists, for every `STATE_CHANGE`,
 `STAGING` and `PAID_COMPUTE` tool, which T1/T2 route admits it, and the
 list is shown to the owner with OP-22.
 
-**Revision 6 (proposed):** with `CHANGE_SETS_ENABLED` on, the
+**Revision 6:** with `CHANGE_SETS_ENABLED` on, the
 consequential clarification and `WRITE_NOT_RECOGNIZED` become loops at
 `PROPOSE`, and read paths are served `PROPOSE` (§20.3, §20.4).
 
@@ -2010,7 +2011,7 @@ is OP-23. Proposed: no (`PURE_READ` only); the user rephrases.
 
 `tools_enabled + stream` keeps the plain-chat degrade (`chat.py:78-81`).
 
-**Revision 6 (proposed):** with `CHANGE_SETS_ENABLED` on, see §20.7.
+**Revision 6:** with `CHANGE_SETS_ENABLED` on, see §20.7.
 
 ### 10.4 Streaming (D-17)
 
@@ -2615,11 +2616,11 @@ implemented and enabled on `cust_0007`.
 | OP-21 | Once Spec 042 lands, may the v3 router see the previous user message (bounded)? | Deferred; categorical hints only | — |
 | OP-30 | Revision 5 (§7.5): how is the system product-guide KB visible to every tenant? (a) the operator provisions a managed copy in every tenant's collection, same `kb_id` per release; or (b) Core searches a shared platform collection next to the tenant's. | (a): retrieval stays inside one collection (§32); (b) needs a new Core retrieval path. **Owner decision 2026-12-02: (a).** Core's `knowledge_bases` key is `(kb_id, collection_name)` (`retriva-core/src/retriva/infrastructure/registry_db.py:54-63`), so the same `kb_id` can exist in every collection | — |
 | OP-31 | Revision 5 (§7.5): the guide's content, versioning against release and feature flags, the operator's provisioning job and Core's read-only enforcement belong to a separate product-guide spec, and `AGENT_SYSTEM_KB_ID` stays empty until that enforcement is deployed. | Accept; separate spec | — |
-| OP-32 | Revision 6 (§20.5): during the migration window, keep `NON_DESTRUCTIVE` and `FULL` where §5.2 puts them, so the 34 direct tools still pending migration (including every `STAGING` tool and `qualify_candidates`) stay reachable; or remove them from chat now. | Keep them until `PENDING_MIGRATION` is empty; then `PROPOSE` everywhere, and `PROPOSE` ∪ `STAGING` on attachment turns that reference the file | — |
-| OP-33 | Revision 6 (§20.3): a suspected write (`write_suspected=true`, today the consequential clarification) becomes a `PROPOSE` loop. | Yes: a wrong proposal costs a removal in the panel; the clarification blocked real requests ("registrati", "rejected") | — |
-| OP-34 | Revision 6 (§20.3): read paths (`READ_ARTIFACT` today) become `PROPOSE`, so any data turn can propose. | Yes (Spec 052 §7: every operation proposable in every turn); vetoed turns stay `PURE_READ` | — |
-| OP-35 | Revision 6 (§20.6): with change sets on, in-chat confirmations are not claimed; the Spec 001 Phase C code stays for the flag-off path and is removed when the flag is retired. | Accept. Removing it now would change the flag-off behavior | — |
-| OP-36 | Revision 6 (§20.4): a change request that no operation fits is answered by the model under a pinned prompt rule ("Retriva has no operation for this change yet"), not by a deterministic template. | Accept: only the model knows whether a propose tool fits; the rule forbids claiming a change | — |
+| OP-32 | Revision 6 (§20.5): during the migration window, keep `NON_DESTRUCTIVE` and `FULL` where §5.2 puts them, so the 34 direct tools still pending migration (including every `STAGING` tool and `qualify_candidates`) stay reachable; or remove them from chat now. | Keep them until `PENDING_MIGRATION` is empty; then `PROPOSE` everywhere, and `PROPOSE` ∪ `STAGING` on attachment turns that reference the file | **Accepted 2026-12-03** |
+| OP-33 | Revision 6 (§20.3): a suspected write (`write_suspected=true`, today the consequential clarification) becomes a `PROPOSE` loop. | Yes: a wrong proposal costs a removal in the panel; the clarification blocked real requests ("registrati", "rejected") | **Accepted 2026-12-03** |
+| OP-34 | Revision 6 (§20.3): read paths (`READ_ARTIFACT` today) become `PROPOSE`, so any data turn can propose. | Yes (Spec 052 §7: every operation proposable in every turn); vetoed turns stay `PURE_READ` | **Accepted 2026-12-03** |
+| OP-35 | Revision 6 (§20.6): with change sets on, in-chat confirmations are not claimed; the Spec 001 Phase C code stays for the flag-off path and is removed when the flag is retired. | Accept. Removing it now would change the flag-off behavior | **Accepted 2026-12-03** |
+| OP-36 | Revision 6 (§20.4): a change request that no operation fits is answered by the model under a pinned prompt rule ("Retriva has no operation for this change yet"), not by a deterministic template. | Accept: only the model knows whether a propose tool fits; the rule forbids claiming a change | **Accepted 2026-12-03** |
 
 ## 18. Decisions (D-n)
 
@@ -2663,7 +2664,7 @@ implemented and enabled on `cust_0007`.
 | D-36 | **Revision 4** (owner-accepted, `review-3-focused.md`): T1b-workflow narrowed only on a confident `planes=[KB]` or `clarify` with `OUT_OF_SCOPE`/`UNSUPPORTED_FORMAT`, and `write_requested` widened to every workflow operation (W-1); T1b-read only when every matched non-consequential intent is a read intent, and the partition covers every non-consequential engine `AGENT_LOOP` intent (W-2, W-3); four consequential write tools `destructive=True` (W-4); `plane_hint=kb` answers T1b from the KB (W-6); attachment path per §10.3 steps 1–4 (A-1, A-2, A-4, A-6, A-7, A-8, A-11); gate (iii) by labels (A-3); Core lane isolation, provider timeouts, validation, size and framing per §6.3–§6.4 (L-1…L-7) |
 | D-37 | **Revision 5** (owner direction 2026-12-02): Retriva's documentation is always available as an operator-managed, read-only **system product-guide KB** in the documents hemisphere, visible to every tenant and never unselectable. The gateway adds it to every effective KB selection (`AGENT_SYSTEM_KB_ID`, empty by default), shows it as the first KB card, marks its citations `PRODUCT_GUIDE`, and prompt v3 routes questions about Retriva itself to KB. Provisioning (OP-30), content, versioning and read-only enforcement (OP-31) are a separate spec |
 
-| D-38 | **Revision 6** (proposed; Spec 052 §13): with `CHANGE_SETS_ENABLED` on, effect `PROPOSAL` and level `PROPOSE`; `READ_ARTIFACT` paths, the consequential clarification and `WRITE_NOT_RECOGNIZED` are served `PROPOSE`; vetoed turns stay `PURE_READ`; in-chat confirmations are not claimed; `NON_DESTRUCTIVE` and `FULL` remain only for direct tools pending migration; with the flag off nothing changes (§20) |
+| D-38 | **Revision 6** (owner-accepted 2026-12-03; Spec 052 §13): with `CHANGE_SETS_ENABLED` on, effect `PROPOSAL` and level `PROPOSE`; `READ_ARTIFACT` paths, the consequential clarification and `WRITE_NOT_RECOGNIZED` are served `PROPOSE`; vetoed turns stay `PURE_READ`; in-chat confirmations are not claimed; `NON_DESTRUCTIVE` and `FULL` remain only for direct tools pending migration; with the flag off nothing changes (§20) |
 
 ## 19. Phases (summary; see `plan.md`)
 
@@ -2681,10 +2682,9 @@ exception.
 
 ## 20. Revision 6: draft-then-commit change sets (Spec 052)
 
-Status: **PROPOSED** (2026-12-03), for owner review. It implements
-Spec 052 §13 (ACCEPTED 2026-12-03; ADR-051). Until it is accepted,
-the text of §5, §8 and §10 stays in force, and Spec 050 Phase 2
-continues only with the parts that do not concern write handling.
+Status: **ACCEPTED** by the owner on 2026-12-03, with OP-32–OP-36 at
+their proposed defaults. It implements Spec 052 §13 (ACCEPTED
+2026-12-03; ADR-051). Implementation: Phase 2R in `tasks.md`.
 
 ### 20.1 What changes, in one paragraph
 

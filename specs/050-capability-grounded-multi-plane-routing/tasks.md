@@ -544,9 +544,9 @@ enforcement is deployed there (OP-31).
 - [ ] 3.R5.1 WebUI: the system KB is shown as a fixed, non-removable
       selection in the KB picker.
 
-## Phase 2R: Revision 6, change sets (Spec 052 §13; PROPOSED)
+## Phase 2R: Revision 6, change sets (Spec 052 §13; ACCEPTED 2026-12-03)
 
-Starts only after the owner accepts revision 6 (§20). Every item is
+Revision 6 (§20) accepted by the owner on 2026-12-03. Every item is
 behind `CHANGE_SETS_ENABLED`; with it off every outcome is unchanged.
 
 - [ ] 2R.1 `agent/tool_effects.py`: effect `PROPOSAL`; level `PROPOSE`
