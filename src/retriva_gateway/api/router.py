@@ -44,6 +44,9 @@ api_v2_router.include_router(speech.router)
 api_v2_router.include_router(sources.router)
 api_v2_router.include_router(sessions.router)
 api_v2_router.include_router(crm.router)
+# Spec 052: change sets (answers 404 unless CHANGE_SETS_ENABLED).
+from retriva_gateway.api.v2 import change_sets as _change_sets  # noqa: E402
+api_v2_router.include_router(_change_sets.router)
 
 # Root-level STT router — the /execute spec requires POST /stt/transcribe
 # to be reachable without any prefix.

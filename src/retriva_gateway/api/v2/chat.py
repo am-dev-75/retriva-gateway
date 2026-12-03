@@ -703,6 +703,11 @@ async def _agent_chat(request: ChatRequest, corr_id: str, *,
     )
     from retriva_gateway.core.routing import get_workflow_context_registry
 
+    if settings.CHANGE_SETS_ENABLED:
+        # Spec 052: the propose tools come from Core's declarations
+        # (cached for a minute; a failed refresh keeps the last list).
+        from retriva_gateway.agent.change_set_tools import operation_catalog
+        await operation_catalog.refresh_if_stale()
     registry = build_default_tool_registry(
         allow_list=settings.AGENT_TOOL_ALLOWLIST or None
     )

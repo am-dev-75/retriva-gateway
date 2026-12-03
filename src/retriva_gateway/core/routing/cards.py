@@ -43,6 +43,7 @@ from retriva_gateway.agent.tools import (
     build_default_tool_registry,
 )
 from retriva_gateway.core.routing.taxonomy import Topic
+from retriva_gateway.agent.change_set_tools import is_propose_tool
 
 #: Card format version.  Bumping it changes every card id and digest.
 CARD_VERSION = 1
@@ -218,6 +219,11 @@ def derive_cards(
         if tool is None:  # defensive; names() comes from the registry
             continue
         if name in _PLANE_TOOLS:
+            continue
+        if is_propose_tool(name):
+            # Spec 052 §7: propose tools serve every turn, not one
+            # workflow family (registered only with CHANGE_SETS_ENABLED,
+            # so the flag-off digest is unchanged).
             continue
         family = family_for_tool(name)
         if family is None:

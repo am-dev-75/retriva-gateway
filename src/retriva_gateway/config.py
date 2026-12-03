@@ -105,6 +105,13 @@ class Settings(BaseSettings):
     # Enabling it is the governed Phase 4 deployment step (together with
     # CRM_PRESENCE_CHECK_ENABLED on the CRM side).
     AGENT_CRM_PRESENCE_TOOLS_ENABLED: bool = False
+    # Spec 052 (ADR-051): draft-then-commit change sets.  When True the
+    # assistant gets one propose tool per operation declared in Core,
+    # direct tools of migrated operations leave the registry, and the
+    # /api/v2/change-sets routes answer.  Default off: the registry,
+    # tool schemas and routes are byte-identical to before.  Core's
+    # CHANGE_SETS_ENABLED must be on too.
+    CHANGE_SETS_ENABLED: bool = False
     # Max LLM<->tool iterations per chat request (recursion protection).
     AGENT_MAX_TOOL_ITERATIONS: int = 6
     # Per-tool-call timeout in seconds.

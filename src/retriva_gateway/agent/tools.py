@@ -4788,9 +4788,27 @@ class ToolRegistry:
 
 
 def build_default_tool_registry(allow_list: Optional[List[str]] = None) -> ToolRegistry:
-    """Build the registry with the CRM Assistant tools (allow-list filtered)."""
+    """Build the registry with the CRM Assistant tools (allow-list filtered).
+
+    With ``CHANGE_SETS_ENABLED`` (Spec 052) the registry also holds one
+    propose tool per operation in the cached Core catalog, and direct
+    tools of migrated operations are left out.  Flag off: unchanged.
+    """
     registry = ToolRegistry()
-    for tool in build_crm_tools():
+    removed: set = set()
+    propose_tools: List[ToolDefinition] = []
+    if settings.CHANGE_SETS_ENABLED:
+        from retriva_gateway.agent.change_set_tools import (
+            build_propose_tools,
+            migrated_tools_to_remove,
+            operation_catalog,
+        )
+        declarations = operation_catalog.declarations()
+        removed = migrated_tools_to_remove(declarations)
+        propose_tools = build_propose_tools(declarations)
+    for tool in [*build_crm_tools(), *propose_tools]:
+        if tool.name in removed:
+            continue
         if allow_list is None or tool.name in allow_list:
             registry.register(tool)
     return registry
