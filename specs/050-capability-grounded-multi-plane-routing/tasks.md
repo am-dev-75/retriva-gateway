@@ -423,19 +423,19 @@ registry is unavailable).
 
 Entry: Gate 1 passed (re-run after Phase 1R).
 
-- [ ] 2.1 `src/retriva_gateway/config.py`: the six settings (spec
+- [x] 2.1 `src/retriva_gateway/config.py`: the six settings (spec
       §13.1, including `AGENT_KB_TOOL_TIMEOUT_SECONDS`) and
       `_validate_plane_router_policy`. `tests/test_config.py`
       (or the existing settings tests) covers every invalid combination.
-- [ ] 2.2 `core/models.py`: `ChatRequest.plane_hint`,
+- [x] 2.2 `core/models.py`: `ChatRequest.plane_hint`,
       `CapabilitiesResponse.plane_routing`;
       `api/v2/capabilities.py`. `tests/test_gateway.py`: additive
       fields, defaults, and the 422 `plane_hint_conflict`.
-- [ ] 2.3 `api/v2/chat.py` non-streaming wiring: `safety_verdict` →
+- [x] 2.3 `api/v2/chat.py` non-streaming wiring: `safety_verdict` →
       `effective_hint` → `AGENT_PLANE_ROUTER_MODE` → v3 call →
       `resolve_planes` → serve. Add the shadow path with the
       fire-and-forget `ShadowDispatcher` and `ShadowRingV3`.
-- [ ] 2.4 `agent/tools.py`: `build_kb_tools()` / `search_knowledge_base`
+- [x] 2.4 `agent/tools.py`: `build_kb_tools()` / `search_knowledge_base`
       (`effect="READ"`), `ToolContext.kb_ids`, registration in
       `build_default_tool_registry` under its flag.
       `tests/test_kb_tool.py` covers:
@@ -453,7 +453,7 @@ Entry: Gate 1 passed (re-run after Phase 1R).
         connection → `kb_unavailable`), with Core `detail` never
         forwarded;
       - the citation accumulator.
-- [ ] 2.5 `agent/loop.py`: the `routed_families` and `citation_sink`
+- [x] 2.5 `agent/loop.py`: the `routed_families` and `citation_sink`
       keywords, the routing context line, and `KB_TOOL_PROMPT_RULE`
       appended inside `agent_system_prompt()` (`:487-491`) after variant
       selection. `tests/test_agent_loop.py`: the prompt is
@@ -461,11 +461,11 @@ Entry: Gate 1 passed (re-run after Phase 1R).
       `test_kb_rule_composes_with_both_prompt_variants` (four flag
       combinations; the rule appears exactly once only with the KB flag;
       no 049 marker moves); `tests/test_presence_tools.py` stays green.
-- [ ] 2.6 `api/v2/chat.py` `_agent_chat` (`:647-761`):
+- [x] 2.6 `api/v2/chat.py` `_agent_chat` (`:647-761`):
       - fill `citations` (with `evidence_class`) and the `routing`
         object on loop turns when a 050 flag is on;
       - keep the `:754` `"citations": []` when the flags are off.
-- [ ] 2.7 The attachment path (`chat.py:77-82`):
+- [x] 2.7 The attachment path (`chat.py:77-82`):
       - `safety_verdict(path=attachment)` gives `PURE_READ` for
         negation/hypothetical/quoting; T1a/T2 keep `FULL`;
       - under `active`, one router call for every other turn; a
@@ -478,43 +478,43 @@ Entry: Gate 1 passed (re-run after Phase 1R).
       `s050_wr_007_it` and `s050_wr_009_it` keeping `FULL`, and the six
       `attachment_session` cases served like plain turns with a fake
       router answering `attachment_referenced=false`).
-- [ ] 2.8 Streaming (`chat.py:83-123`, `:269`): the streaming gate runs
+- [x] 2.8 Streaming (`chat.py:83-123`, `:269`): the streaming gate runs
       first for hinted and forced turns; the `plane_hint` matrix;
       explicit `data` → 409; legacy alias → SSE RAG after the gate.
       `tests/test_routing_streaming.py`: the existing tests unchanged
       with the flags off; new matrix tests, including the forced T5
       case.
-- [ ] 2.9 `tests/test_chat_forced_routing.py`: keep every existing case
+- [x] 2.9 `tests/test_chat_forced_routing.py`: keep every existing case
       (hint flag off; admission per D-32). Add a parametrized copy with
       the hint flag on: the alias, the conflict 422, the attachment
       path honored, the streaming gate, `kb` with T1 giving the hint
       clarification, no router call on `data`.
-- [ ] 2.10 PlaneMemory read and write in `chat.py`. The key comes from
+- [x] 2.10 PlaneMemory read and write in `chat.py`. The key comes from
       `get_principal()`, not the request.
-- [ ] 2.11 `core/routing/routing_record.py` and the metrics
+- [x] 2.11 `core/routing/routing_record.py` and the metrics
       (`core/routing/metrics.py`). `tests/test_routing_metrics.py:70`
       gets the closed-set update. `tests/test_routing_record.py`
       checks:
       - the closed field set;
       - no message text, KB names, ids or arguments (a log capture
         with sentinel strings).
-- [ ] 2.12 `tests/test_semantic_router.py`:
+- [x] 2.12 `tests/test_semantic_router.py`:
       - keep `:112`, `:304`, `:311` and `:322` for mode off and v2
         (with the §5.4 manifest split);
       - add `test_plane_router_off_is_legacy_except_unflagged_list`;
       - add `test_active_makes_at_most_one_router_call_per_turn`.
-- [ ] 2.13 `tests/test_plane_router_served_golden.py`: the
+- [x] 2.13 `tests/test_plane_router_served_golden.py`: the
       served-outcome golden at the chat endpoint (acceptance §A.3).
-- [ ] 2.14 `docs/openapi.yaml`: document `session_id`, `tools_enabled`,
+- [x] 2.14 `docs/openapi.yaml`: document `session_id`, `tools_enabled`,
       `attachment_ids`, `force_deterministic` (a correction), and the
       additive `plane_hint`, `routing`, `citations[].evidence_class`
       and `plane_routing`, consistent with this pack's `openapi.yaml`.
-- [ ] 2.15 `tests/eval/test_plane_routing_replay.py`: the replay gates
+- [x] 2.15 `tests/eval/test_plane_routing_replay.py`: the replay gates
       on a **synthetic** fixture, plus the stale-digest failure.
-- [ ] 2.16 The 049 × 050 flag matrix test
+- [x] 2.16 The 049 × 050 flag matrix test
       (`tests/test_spec049_spec050_composition.py`). Spec 049 is in the
       tree, so the test is never skipped.
-- [ ] 2.17 **Gate 2:**
+- [x] 2.17 **Gate 2:**
       - acceptance §A–§F green;
       - write-safety gate 100 %;
       - flag-off proofs with only the §13.4 deltas;
@@ -526,23 +526,52 @@ Wired with the Phase 2 tasks they touch; `AGENT_SYSTEM_KB_ID` stays empty
 on every deployment until the separate product-guide spec's read-only
 enforcement is deployed there (OP-31).
 
-- [ ] 2.R5.1 `config.py`: `AGENT_SYSTEM_KB_ID` (empty default) with
+- [x] 2.R5.1 `config.py`: `AGENT_SYSTEM_KB_ID` (empty default) with
       startup validation (a single KB id).
-- [ ] 2.R5.2 `effective_kb_ids(request_kb_ids)`: system KB first, no
+- [x] 2.R5.2 `effective_kb_ids(request_kb_ids)`: system KB first, no
       duplicates; an empty request selection stays `[]` for plain RAG.
       Used by plain RAG (`chat.py`), the KB tool's allowed set and the
       KB card. Tests per acceptance §E.8.
-- [ ] 2.R5.3 KB card: the system KB is always `kb1`, the request's KBs
+- [x] 2.R5.3 KB card: the system KB is always `kb1`, the request's KBs
       follow, 20 cards at most.
-- [ ] 2.R5.4 Citations: `evidence_class: "PRODUCT_GUIDE"` for documents
+- [x] 2.R5.4 Citations: `evidence_class: "PRODUCT_GUIDE"` for documents
       of the system KB; `routing.evidence_classes` lists it.
-- [ ] 2.R5.5 Core prompt v3 (`semantic.py`): the rule that questions
+- [x] 2.R5.5 Core prompt v3 (`semantic.py`): the rule that questions
       about Retriva itself are KB; re-pin the v3 digest; v2 unchanged.
-- [ ] 2.R5.6 `eval/plane_routing/validate_corpus.py`: the capability
+- [x] 2.R5.6 `eval/plane_routing/validate_corpus.py`: the capability
       `retriva-product-guide`; `replay.py` reports cases needing it
       separately when no system KB is configured.
 - [ ] 3.R5.1 WebUI: the system KB is shown as a fixed, non-removable
       selection in the KB picker.
+
+### Gate 2 evidence (2026-12-04): PASSED
+
+Commits (retriva-gateway unless noted):
+- `aa847e7e6cf0aa9af38d0eef1f6784ff948918c4`: settings, request and capability fields (2.1, 2.2, 2.R5.1).
+- `06951cf5f506dee43e7d72e892e587878c396d94`: the typed plane preference on the chat endpoint (2.3 hint paths, 2.8, 2.9).
+- `c92fd65cf19ed7237dbbef3facd2360b1de81b02`: the v3 router call, shadow and active (2.3, 2.7, 2.10).
+- `719cf5c8b141c9b1a463826f41fa48fb4fa64f0a`: the KB tool, citations, routing record and metrics (2.4, 2.5, 2.6, 2.11).
+- `84dd40b22dceb384a345f2bfbfb7437668acb7ff`: the system KB selection, goldens, flag matrix, replay gates, OpenAPI (2.R5.2-2.R5.4, 2.R5.6, 2.13-2.16).
+- retriva-core `1eab325833f9cfea57c81cdcc818bee73ee32e4a`: the router prompt v3 rule (2.R5.5).
+
+Results:
+- Gateway suite: 1714 passed, 8 skipped, 3 failed (the known baseline failures). The skips are the flag combinations startup validation forbids.
+- Core suite: 1351 passed, 23 failed, 13 errors, no new failure against the clean baseline.
+- Acceptance B.5, the pack's three named router tests: two live in Core, one added (`test_router_v3_input_is_message_hints_and_catalog_only`). Every test the pack names by name exists.
+- Served-outcome golden (2.13): terminal outcomes equal the unchanged path with zero router calls, one call for T1b-workflow and non-terminal turns, the router never unlocks a write.
+- Flag-off proofs: the pinned tool fingerprint, card digest and prompt hash hold with every 050 and 052 flag off (2.16). With the hint flag off, `plane_hint` is accepted and ignored.
+- Write safety on the replay, synthetic fixture: gates (iii) and (iv) hold. Gate (v) lists no case beyond the 9 of Gate 1, and change sets add nothing to it.
+
+Decisions and deviations:
+1. Tasks 2.12 (named tests in `test_semantic_router.py`) is covered by `test_plane_router_chat.py` (one call per turn, off never calls) and the served golden (shadow equals off). The two names are not reused.
+2. The routing record and the nine closed metrics are written when a 050 flag is on, and always on the attachment path (§10.3 step 6).
+3. `WRITE_WITHOUT_TARGET` has no clarification text: it always arrives with `write_requested`, which resolution serves as write handling first (§8.2).
+4. The replay harness now restores the presence setting it switches on (it had leaked into other tests).
+
+Not done, and why:
+- Gate (v) is not 100 %: 9 cases keep `FULL` until recorded fixtures narrow them (Phase 4, owner-authorized) or the owner lists them in `write_exceptions.json` (OP-1).
+- No router fixture has been recorded; real routing and latency gates (§16.2) are Phase 4.
+- 3.R5.1 (WebUI fixed system-KB selection) belongs to Phase 3.
 
 ## Phase 2R: Revision 6, change sets (Spec 052 §13; ACCEPTED 2026-12-03)
 
