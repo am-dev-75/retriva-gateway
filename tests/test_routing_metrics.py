@@ -50,6 +50,16 @@ EXPECTED_METRICS = {
     "router_failure_total",
     "router_latency",
     "router_bypass_total",
+    # Spec 050 §12.2 (plane router v3).
+    "plane_decision_total",
+    "plane_router_failure_total",
+    "plane_router_latency",
+    "plane_fallback_total",
+    "plane_hint_total",
+    "safety_constraint_total",
+    "admission_total",
+    "kb_tool_call_total",
+    "attachment_route_total",
     # NOTE: classifier_latency is the bounded numeric ring, not a
     # counted family; it is exercised via observe_latency/snapshot.
 }

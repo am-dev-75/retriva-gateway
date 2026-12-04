@@ -186,6 +186,16 @@ class ToolContext:
     #: from creating a separate native campaign that would collide with
     #: the import's IMPORTED_HISTORICAL campaign identity.
     historical_import_in_turn: bool = False
+    #: Spec 050 §9.1 (trusted; never model-supplied): the effective
+    #: knowledge-base selection the ``search_knowledge_base`` tool may
+    #: search, the normalized request filters and mode it applies, the
+    #: operator-managed system KB id (revision 5), and the turn's
+    #: citation accumulator (§9.4).
+    kb_ids: List[str] = field(default_factory=list)
+    kb_filters: Optional[List[Dict[str, Any]]] = None
+    kb_filter_mode: str = "soft"
+    system_kb_id: str = ""
+    citation_sink: Optional[List[Dict[str, Any]]] = None
 
 
 class ToolExecutionError(Exception):
@@ -4806,7 +4816,12 @@ def build_default_tool_registry(allow_list: Optional[List[str]] = None) -> ToolR
         declarations = operation_catalog.declarations()
         removed = migrated_tools_to_remove(declarations)
         propose_tools = build_propose_tools(declarations)
-    for tool in [*build_crm_tools(), *propose_tools]:
+    kb_tools: List[ToolDefinition] = []
+    if settings.AGENT_KB_TOOL_ENABLED:
+        # Spec 050 §9.1: the knowledge-base plane tool (effect READ).
+        from retriva_gateway.agent.kb_tool import build_kb_tools
+        kb_tools = build_kb_tools()
+    for tool in [*build_crm_tools(), *kb_tools, *propose_tools]:
         if tool.name in removed:
             continue
         if allow_list is None or tool.name in allow_list:

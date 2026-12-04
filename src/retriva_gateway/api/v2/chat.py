@@ -18,9 +18,12 @@ from retriva_gateway.core.client import core_client
 from retriva_gateway.core.filters import FilterManager
 from loguru import logger
 from typing import Any, Dict, List, Optional
+import contextvars
 import datetime
+import hashlib
 import json
 import re
+import time
 
 from retriva_gateway.core.models import ChatRequest
 from retriva_gateway.core.context import get_correlation_id
@@ -236,6 +239,132 @@ _AGENT_SENTINEL = object()
 _UNHANDLED = object()
 
 
+# --- the turn's routing state and record (Spec 050 §12) --------------------------------
+#
+# One content-free dict per request, held in a context variable so the
+# routing helpers can note what they decided without threading arguments.
+# The record and the metrics are emitted once, where the turn is served.
+
+_turn_ctx: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
+    "plane_turn", default=None)
+
+_ENGINE_SOURCE_TO_RECORD = {"engine": "safety", "router": "router",
+                            "hint": "hint", "attachment": "attachment",
+                            "fallback": "fallback", "legacy": "legacy",
+                            "safety": "safety"}
+
+
+def _turn_begin(request: ChatRequest, corr_id: str, hint: str) -> None:
+    path = ("stream" if request.stream else
+            "attachment" if (request.tools_enabled and request.session_id)
+            else "nonstream")
+    _turn_ctx.set({
+        "corr_id": corr_id, "started": time.perf_counter(), "path": path,
+        "plane_hint": request.plane_hint or "auto", "effective_hint": hint,
+        "hint_requested": bool(request.plane_hint or
+                               request.force_deterministic),
+        "emitted": False,
+    })
+
+
+def _turn_note(**fields) -> None:
+    turn = _turn_ctx.get()
+    if turn is not None:
+        turn.update(fields)
+
+
+def _note_verdict(verdict) -> None:
+    _turn_note(
+        safety_class=("none" if verdict.safety_class.value == "non-terminal"
+                      else verdict.safety_class.value),
+        writes_allowed=bool(verdict.writes_allowed),
+        write_suspected=bool(verdict.write_suspected),
+        vetoed=bool(verdict.vetoed),
+        quoted_masked=bool(verdict.quoted_spans_masked))
+
+
+def _flags_050_on(path: str) -> bool:
+    """The record and metrics are written when a Spec 050 flag is on, and
+    always on the attachment path (§10.3 step 6, a content-free log line
+    and counter only)."""
+    return (path == "attachment"
+            or settings.AGENT_PLANE_ROUTER_MODE != "off"
+            or settings.AGENT_PLANE_HINT_ENABLED
+            or settings.AGENT_KB_TOOL_ENABLED)
+
+
+def _planes_label(planes) -> str:
+    planes = set(planes or ())
+    return ("DATA+KB" if planes == {"DATA", "KB"} else
+            "KB" if planes == {"KB"} else
+            "DATA" if planes == {"DATA"} else "NONE")
+
+
+def _turn_emit(*, admission: str, planes_served=(), evidence_classes=()):
+    """Emit the turn's routing record and its closed metrics, once."""
+    from retriva_gateway.core.routing import routing_record as rr
+    turn = _turn_ctx.get()
+    if (turn is None or turn["emitted"]
+            or not _flags_050_on(turn["path"])):
+        return None
+    turn["emitted"] = True
+    source = _ENGINE_SOURCE_TO_RECORD.get(
+        turn.get("plane_source", "legacy"), "legacy")
+    try:
+        record = rr.build_record(
+            corr_id=turn["corr_id"], path=turn["path"],
+            plane_hint=turn["plane_hint"],
+            effective_hint=turn["effective_hint"],
+            safety_class=turn.get("safety_class", "none"),
+            writes_allowed=turn.get("writes_allowed"),
+            write_suspected=turn.get("write_suspected"),
+            admission=admission,
+            attachment_referenced=turn.get("attachment_referenced"),
+            router_schema=turn.get("router_schema", "none"),
+            router_prompt_version=turn.get("router_prompt_version", "none"),
+            catalog_digest=turn.get("catalog_digest", "none"),
+            kb_card_digest=turn.get("kb_card_digest", "none"),
+            router_outcome=turn.get("router_outcome", "not_called"),
+            planes_routed=turn.get("planes_routed", ()),
+            families_routed=turn.get("families_routed", ()),
+            confidence=turn.get("confidence"),
+            planes_served=planes_served, plane_source=source,
+            evidence_classes=evidence_classes,
+            router_latency_ms=turn.get("router_latency_ms"),
+            latency_ms=int((time.perf_counter() - turn["started"]) * 1000),
+            change_sets=settings.CHANGE_SETS_ENABLED)
+        rr.emit(record)
+        metrics = routing_metrics()
+        metrics.inc("plane_decision_total",
+                    planes=_planes_label(planes_served), source=source)
+        metrics.inc("admission_total", level=admission, path=turn["path"])
+        if turn["path"] == "attachment":
+            metrics.inc("attachment_route_total", admission=admission)
+        if turn["hint_requested"]:
+            metrics.inc("plane_hint_total", hint=turn["effective_hint"],
+                        path=turn["path"],
+                        honored=str(settings.AGENT_PLANE_HINT_ENABLED
+                                    ).lower())
+        failure = turn.get("router_failure")
+        if failure:
+            metrics.inc("plane_router_failure_total", category=failure)
+        if source == "fallback":
+            metrics.inc("plane_fallback_total", reason=(
+                "below_threshold"
+                if turn.get("router_outcome") == "below_threshold"
+                else "router_failure"))
+        for constraint, present in (
+                ("vetoed", turn.get("vetoed")),
+                ("write_suspected", turn.get("write_suspected")),
+                ("quoted_masked", turn.get("quoted_masked"))):
+            if present:
+                metrics.inc("safety_constraint_total", constraint=constraint)
+        return record
+    except ValueError:
+        logger.warning(f"[{turn['corr_id']}] routing record rejected")
+        return None
+
+
 def _assistant_json(text: str) -> JSONResponse:
     """A closed assistant message with no citations (a clarification)."""
     return JSONResponse(content={
@@ -274,6 +403,7 @@ def _serve_resolution(res, routed, request: ChatRequest, corr_id: str):
     message = request.message or ""
     language = detect_language(message)
     kind = res.kind
+    _turn_note(plane_source=res.plane_source, notice=res.notice)
     logger.info(f"[{corr_id}] Chat routing: plane resolution "
                 f"(kind={kind}, admission={res.admission}, "
                 f"source={res.plane_source})")
@@ -346,6 +476,7 @@ def _hinted_route(request: ChatRequest, corr_id: str, hint: str):
             return None
         routed = _route_message(request, corr_id)
         verdict = safety_verdict(routed, path="attachment")
+        _note_verdict(verdict)
         plain = safety_verdict(routed, path="auto")
         mode = settings.AGENT_PLANE_ROUTER_MODE
         if pr.router_call_needed(verdict, "attachment", mode):
@@ -359,6 +490,7 @@ def _hinted_route(request: ChatRequest, corr_id: str, hint: str):
 
     if hint == "kb":
         routed = _route_message(request, corr_id)
+        _note_verdict(safety_verdict(routed, path="auto"))
         res = pr.resolve_planes(
             safety_verdict(routed, path="auto"), path="kb",
             mode=settings.AGENT_PLANE_ROUTER_MODE,
@@ -424,8 +556,10 @@ def _remember_planes(request: ChatRequest, res) -> None:
 
 
 async def _router_v3_outcome(request: ChatRequest, verdict, corr_id: str,
-                             *, attachment: bool):
-    """The ONE v3 router call of a turn (Spec 050 §6, D-6)."""
+                             *, attachment: bool, note: bool = True):
+    """The ONE v3 router call of a turn (Spec 050 §6, D-6).  ``note``
+    records the catalog digests on the turn (off for shadow calls, which
+    run after the request and never touch its record)."""
     from retriva_gateway.agent.tools import build_default_tool_registry
     from retriva_gateway.core.routing import router_v3 as r3
     from retriva_gateway.core.routing.catalog_v3 import build_catalog_v3
@@ -436,6 +570,13 @@ async def _router_v3_outcome(request: ChatRequest, verdict, corr_id: str,
         allow_list=settings.AGENT_TOOL_ALLOWLIST or None)
     cards = await r3.kb_cards_for(request.kb_ids)
     catalog = build_catalog_v3(registry, kb_cards=cards)
+    if note:
+        _turn_note(
+            router_schema="3", router_prompt_version="3",
+            catalog_digest=catalog.digest[:12],
+            kb_card_digest=(hashlib.sha256(json.dumps(
+                list(cards), sort_keys=True).encode("utf-8")).hexdigest()[:12]
+                if cards else "none"))
     key = _plane_memory_key(request)
     body = r3.build_v3_request(
         message, language=detect_language(message), verdict=verdict,
@@ -459,7 +600,7 @@ def _shadow_v3(request: ChatRequest, routed, verdict, corr_id: str) -> None:
 
     async def call():
         return await _router_v3_outcome(request, verdict, corr_id,
-                                        attachment=False)
+                                        attachment=False, note=False)
 
     shadow_dispatcher().dispatch(
         call, correlation_id=corr_id,
@@ -471,8 +612,13 @@ async def _resolve_plane(request: ChatRequest, eligible: "_PlaneEligible",
     """Mode ``active``: at most one router call, then the §5-§8 outcome."""
     from retriva_gateway.core.routing import plane_resolution as pr
 
+    from retriva_gateway.core.routing.routing_record import (
+        FAILURE_TO_OUTCOME,
+    )
+
     mode = settings.AGENT_PLANE_ROUTER_MODE
     decision = None
+    _note_verdict(eligible.verdict)
     if pr.router_call_needed(eligible.verdict, eligible.path, mode):
         outcome = await _router_v3_outcome(
             request, eligible.verdict, corr_id,
@@ -482,6 +628,22 @@ async def _resolve_plane(request: ChatRequest, eligible: "_PlaneEligible",
             f"[{corr_id}] plane router v3: ok={outcome.ok} "
             f"failure={outcome.failure} "
             f"latency={outcome.latency_seconds:.2f}s")
+        threshold = settings.AGENT_PLANE_ROUTER_MIN_CONFIDENCE
+        if decision is not None:
+            below = decision.confidence < threshold
+            _turn_note(
+                router_outcome="below_threshold" if below else "ok",
+                router_failure="router_below_threshold" if below else None,
+                planes_routed=tuple(decision.planes),
+                families_routed=tuple(decision.families),
+                confidence=decision.confidence,
+                attachment_referenced=(decision.attachment_referenced
+                                       if eligible.path == "attachment"
+                                       else None))
+        else:
+            _turn_note(router_outcome=FAILURE_TO_OUTCOME[outcome.failure],
+                       router_failure=outcome.failure)
+        _turn_note(router_latency_ms=int(outcome.latency_seconds * 1000))
     res = pr.resolve_planes(
         eligible.verdict, path=eligible.path, mode=mode, decision=decision,
         threshold=settings.AGENT_PLANE_ROUTER_MIN_CONFIDENCE,
@@ -544,6 +706,8 @@ def _forced_read_admission(routed) -> "_ForcedReadAdmission":
     )
 
     verdict = safety_verdict(routed, path="data")
+    _note_verdict(verdict)
+    _turn_note(plane_source="hint", planes_routed=())
     if verdict.safety_class is SafetyClass.T1B_WORKFLOW:
         return _ForcedReadAdmission(Admission.NON_DESTRUCTIVE.value)
     if settings.CHANGE_SETS_ENABLED:
@@ -990,7 +1154,8 @@ async def _agent_chat(request: ChatRequest, corr_id: str, *,
                       legacy_error_body: bool = False,
                       claimed=None, resolved=None,
                       read_only_only: bool = False,
-                      admission: Optional[str] = None) -> JSONResponse:
+                      admission: Optional[str] = None,
+                      planes=(), families=()) -> JSONResponse:
     """Run the bounded agent loop (async; called from the chat endpoint).
 
     ``legacy_error_body`` preserves the exact legacy qualification-
@@ -1037,6 +1202,21 @@ async def _agent_chat(request: ChatRequest, corr_id: str, *,
     )
     from retriva_gateway.core.routing.messages import detect_language
     ctx.language = detect_language(request.message or "")
+    # Spec 050 §9.1, §9.4: the trusted knowledge-base context and the
+    # turn's citation accumulator, only when the KB tool is registered.
+    from retriva_gateway.agent.kb_tool import KB_TOOL_NAME
+    citation_sink = None
+    if KB_TOOL_NAME in registry.names():
+        citation_sink = []
+        ctx.kb_ids = list(request.kb_ids or [])
+        ctx.system_kb_id = (settings.AGENT_SYSTEM_KB_ID or "").strip()
+        try:
+            ctx.kb_filter_mode = FilterManager.validate_mode(
+                request.metadata_filter_mode)
+            ctx.kb_filters = await FilterManager.normalize_v2(
+                request.metadata_filters or request.filters or [])
+        except ValueError:
+            ctx.kb_filters = []
     # Trusted session import context: resolve the staged campaign-history
     # batch for this session so a natural follow-up approval can continue
     # the governed review/approve/commit flow without restating opaque
@@ -1064,6 +1244,9 @@ async def _agent_chat(request: ChatRequest, corr_id: str, *,
             resolved_reference=resolved,
             read_only_only=read_only_only,
             admission=admission,
+            routed_planes=tuple(planes or ()),
+            routed_families=tuple(families or ()),
+            citation_sink=citation_sink,
         )
     except AgentLoopError as e:
         if legacy_error_body:
@@ -1095,18 +1278,48 @@ async def _agent_chat(request: ChatRequest, corr_id: str, *,
         # scoped to ONE agent-loop execution — cleared when the loop
         # ends, on every path (normal, typed-error, exception).
         ctx.claimed_confirmation = None
-    return JSONResponse(content={
+    body = {
         "id": f"msg_{datetime.datetime.now().timestamp()}",
         "role": "assistant",
         "content": result.content,
         "timestamp": datetime.datetime.now().isoformat(),
-        "citations": [],
+        # Spec 050 §9.4: populated from search_knowledge_base results when
+        # that tool ran; [] as before otherwise.
+        "citations": list(citation_sink or []),
         "agent": {
             "iterations": result.iterations,
             "stopped_reason": result.stopped_reason,
             "tool_calls": result.tool_calls_executed,
         },
-    })
+    }
+    turn = _turn_ctx.get()
+    if turn is not None and _flags_050_on(turn["path"]):
+        # Spec 050 §9.4, §10.2: the categorical routing object, only when
+        # a 050 flag is on (the response is byte-identical otherwise).
+        evidence = {c.get("evidence_class") for c in (citation_sink or [])
+                    if c.get("evidence_class")}
+        for call in result.tool_calls_executed:
+            tool = registry.get(call.get("tool", ""))
+            if (call.get("ok") and tool is not None
+                    and call["tool"] != KB_TOOL_NAME
+                    and tool.effect == "READ"):
+                evidence.add("RELATIONAL_BUSINESS_STORE")
+                break
+        served = tuple(sorted(set(planes or ()) or {"DATA"}))
+        from retriva_gateway.agent.loop import _effective_admission
+        level = _effective_admission(admission, read_only_only).value
+        record = _turn_emit(admission=level, planes_served=served,
+                            evidence_classes=tuple(sorted(evidence)))
+        body["routing"] = {
+            "planes": list(served),
+            "families": sorted(set(families or ())),
+            "plane_source": (record.plane_source if record is not None
+                             else "legacy"),
+            "plane_hint": turn["effective_hint"],
+            "evidence_classes": sorted(evidence),
+            "notice": None,
+        }
+    return JSONResponse(content=body)
 
 
 def _transform_citations(core_sources: list) -> list:
@@ -1295,6 +1508,7 @@ async def chat(request: ChatRequest):
     elif request.plane_hint is not None:
         logger.info(f"[{corr_id}] plane_hint ignored "
                     "(AGENT_PLANE_HINT_ENABLED is off)")
+    _turn_begin(request, corr_id, hint)
     agent_result = _run_agent_mode(request, corr_id, hint=hint)
     if isinstance(agent_result, _PlaneEligible):
         # Spec 050 mode ``active``: the single awaited router call site.
@@ -1327,7 +1541,8 @@ async def chat(request: ChatRequest):
         # execution.
         return await _agent_chat(
             request, corr_id, legacy_error_body=False,
-            admission=agent_result.admission)
+            admission=agent_result.admission,
+            planes=agent_result.planes, families=agent_result.families)
     if isinstance(agent_result, _AgentAdmission):
         # Phase C: agent-loop admission carrying the server-only
         # claimed execution context and/or the ordinary resolved
@@ -1338,7 +1553,13 @@ async def chat(request: ChatRequest):
             claimed=agent_result.claimed,
             resolved=agent_result.resolved)
     if agent_result is not None:
+        # A closed clarification, a typed refusal or another served
+        # response: nothing ran (Spec 050 §12.1).
+        _turn_emit(admission="NONE", planes_served=())
         return agent_result
+
+    # Plain RAG (Core): the KB plane, admission NONE.
+    _turn_emit(admission="NONE", planes_served=("KB",))
 
     # Priority: metadata_filters (list) > filters (dict)
     explicit_filters = request.metadata_filters or request.filters or []

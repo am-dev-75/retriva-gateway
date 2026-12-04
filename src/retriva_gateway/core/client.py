@@ -222,12 +222,16 @@ class CoreClient:
         response = await self._request("POST", self.ingestion_base_url, "/api/v2/documents/filter", json=payload)
         return response.json()
 
-    async def retrieval_query(self, payload: Dict[str, Any], stream: bool = False):
+    async def retrieval_query(self, payload: Dict[str, Any], stream: bool = False,
+                              timeout: Optional[httpx.Timeout] = None):
         # Core v2 retrieval API at /api/v2/retrieval/query
         if stream:
             return self._stream_v2(self.ingestion_base_url, "/api/v2/retrieval/query", payload)
         else:
-            response = await self._request("POST", self.ingestion_base_url, "/api/v2/retrieval/query", json=payload)
+            # Spec 050 §9.1: an optional per-call timeout (the KB tool's);
+            # without it the request keeps the client's default.
+            extra = {"timeout": timeout} if timeout is not None else {}
+            response = await self._request("POST", self.ingestion_base_url, "/api/v2/retrieval/query", json=payload, **extra)
             return response.json()
 
     async def _stream_v2(self, base_url: str, path: str, payload: Dict[str, Any]) -> AsyncGenerator[bytes, None]:

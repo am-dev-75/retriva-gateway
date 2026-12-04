@@ -74,6 +74,16 @@ METRIC_NAMES = frozenset({
     "router_failure_total",
     "router_latency",
     "router_bypass_total",
+    # Spec 050 §12.2 (plane router v3; closed names, bounded labels).
+    "plane_decision_total",
+    "plane_router_failure_total",
+    "plane_router_latency",
+    "plane_fallback_total",
+    "plane_hint_total",
+    "safety_constraint_total",
+    "admission_total",
+    "kb_tool_call_total",
+    "attachment_route_total",
 })
 
 #: Closed label names per metric family.
@@ -92,6 +102,47 @@ LABEL_NAMES: Dict[str, Tuple[str, ...]] = {
     "router_failure_total": ("category",),
     "router_latency": (),
     "router_bypass_total": ("reason",),
+    "plane_decision_total": ("planes", "source"),
+    "plane_router_failure_total": ("category",),
+    "plane_router_latency": (),
+    "plane_fallback_total": ("reason",),
+    "plane_hint_total": ("hint", "path", "honored"),
+    "safety_constraint_total": ("constraint",),
+    "admission_total": ("level", "path"),
+    "kb_tool_call_total": ("outcome",),
+    "attachment_route_total": ("admission",),
+}
+
+#: Spec 050 §12.2: the closed value set of every label of the new
+#: metrics; an unknown value is rejected (content can never leak into a
+#: label).
+_PLANE_ADMISSIONS = ("NONE", "PURE_READ", "READ_ARTIFACT", "PROPOSE",
+                     "NON_DESTRUCTIVE", "FULL")
+PLANE_LABEL_VALUES: Dict[str, Dict[str, Tuple[str, ...]]] = {
+    "plane_decision_total": {
+        "planes": ("KB", "DATA", "DATA+KB", "NONE"),
+        "source": ("router", "hint", "attachment", "safety", "fallback",
+                   "legacy")},
+    "plane_router_failure_total": {"category": (
+        "router_timeout", "router_unavailable", "router_invalid_output",
+        "router_schema_mismatch", "router_unknown_family",
+        "router_below_threshold")},
+    "plane_fallback_total": {"reason": (
+        "router_failure", "below_threshold", "write_suspected",
+        "no_session")},
+    "plane_hint_total": {
+        "hint": ("auto", "kb", "data"),
+        "path": ("nonstream", "attachment", "stream"),
+        "honored": ("true", "false")},
+    "safety_constraint_total": {"constraint": (
+        "vetoed", "write_suspected", "quoted_masked")},
+    "admission_total": {
+        "level": _PLANE_ADMISSIONS,
+        "path": ("nonstream", "attachment", "stream")},
+    "kb_tool_call_total": {"outcome": (
+        "ok", "no_results", "kb_not_selected", "kb_not_found",
+        "kb_unavailable", "identifier_not_allowed", "invalid_arguments")},
+    "attachment_route_total": {"admission": _PLANE_ADMISSIONS},
 }
 
 #: Closed bypass-reason vocabulary (runtime realization of the contract in
@@ -187,6 +238,11 @@ class RoutingMetrics:
             if reason not in ROUTER_BYPASS_VALUES:
                 raise ValueError(
                     f"router_bypass_total reason {reason!r} not in "
+                    f"closed vocabulary")
+        for label, allowed in PLANE_LABEL_VALUES.get(metric, {}).items():
+            if labels.get(label) not in allowed:
+                raise ValueError(
+                    f"{metric} {label} {labels.get(label)!r} not in "
                     f"closed vocabulary")
         key = (metric, tuple(sorted(labels.items())))
         with self._lock:
