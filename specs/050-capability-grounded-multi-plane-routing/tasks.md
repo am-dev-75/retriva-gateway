@@ -739,6 +739,45 @@ the `cust_0007` change authorized.
 - [ ] 4.7 **Gate 4:** latency gates pass; the owner reviews the report,
       sets the D-21 values and authorizes `active`.
 
+### Phase 4 progress (2026-12-04): NOT COMPLETE, blocked on owner decisions
+
+Done (retriva-gateway `201cb4ac4ab7781e6e8cd0d6797d3ecaa5e12e56`):
+- **4.1, partial.** `eval/plane_routing/apply_owner_decisions.py` applied the
+  141 decisions of the review page to `eval/plane_routing/corpus-v1.jsonl`:
+  134 `OWNER_VALIDATED`, 5 `OWNER_EDITED`, 1 `OWNER_REJECTED`, 72 still
+  `PROPOSED_AWAITING_OWNER_VALIDATION`. It passes the validator and fails
+  gate mode, as it must.
+- **4.2, tooling only.** `eval/plane_routing/record_fixtures.py` (dry run by
+  default; `--live` needs `--max-calls`; one call per case at most). The dry
+  run on the validated cases: 115 router calls (71 it, 44 en). Nothing has
+  been recorded and nothing has been sent to any provider.
+- **4.4, read-only check.** On `cust_0007`, Core's classifier is set to 20 s
+  with 1 retry (a 42 s budget) while the gateway's v2 wait is 35 s, so the
+  inequality fails today (35 < 42), as the spec found. The fix (OP-25: Core
+  to 16 s, a 34 s budget) has NOT been applied.
+
+Blocked, and why:
+1. **The review is incomplete.** 71 cases are not reviewed, and they are the
+   write-safety ones: 26 WRITE, 33 SAFETY, 9 FOLLOWUP, 4 OUT_OF_SCOPE. The
+   gates (iii) and (v) cannot be measured without them.
+2. **`s050_wr_032_en` conflicts with the corpus rule.** The owner edit
+   (CLARIFY with writes allowed) breaks "writes allowed exactly for
+   COMMAND_GUARDED", so it was left proposed. Under change sets (Spec 052)
+   the meaning of `expected_writes_allowed` is "may propose" (§20.10), so
+   the rule itself may need to change; that is the owner's call.
+3. **The gate corpus is too small and unbalanced.** Gate mode needs at least
+   300 validated cases within IT/EN 50 % ± 10 %. The seed has 212, and the
+   validated part is 62 % Italian.
+4. **Three edits carry rewordings.** The review page's note field says "why,
+   or a better wording of the message". `s050_cx_001_it`, `s050_dr_016_en`
+   and `s050_dr_054_it` have notes that read as rewordings, so they were
+   applied as new wording, with the original kept in `note`. This reading
+   needs the owner's confirmation.
+5. **Authorization for live steps.** Recording (OP-18) sends the synthetic
+   corpus to the configured EU provider and costs money; shadow on
+   `cust_0007` (4.5) and the OP-25 timeout change need a Core restart. None
+   was done.
+
 ## Phase 5: Active, answer-level run, owner walkthrough
 
 - [ ] 5.1 Set `active`, the KB tool and the hint on `cust_0007`. Deploy
