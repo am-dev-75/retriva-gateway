@@ -127,6 +127,41 @@ def test_request_is_closed_and_content_free(router):
     assert kb[0]["name"] == "Customer docs"
 
 
+def test_router_v3_input_is_message_hints_and_catalog_only(router,
+                                                            monkeypatch):
+    """Acceptance B.5: exactly the message, the categorical hints of §6.1
+    and the catalog; no KB ids (positional kb_ref only), tenant,
+    principal, session, attachment, history text or tool results; with no
+    KB metadata (OP-7 declined) there are no kb_cards."""
+    serve(req("What is the return policy?", attach=False, session="sess_9"))
+    body = router.requests[0]
+    assert set(body) - {"schema_version", "prompt_id", "prompt_version",
+                        "purpose", "correlation_id"} == {
+        "message", "hints", "catalog"}
+    assert set(body["hints"]) <= {
+        "language", "engine_topic", "ambiguity_class", "writes_allowed",
+        "write_suspected", "previous_planes", "previous_families",
+        "attachment_present", "workflow_context_present",
+        "pending_confirmation_present"}
+    assert set(body["catalog"]) <= {"families", "kb_cards"}
+    for card in body["catalog"]["kb_cards"]:
+        assert set(card) == {"kb_ref", "name", "description"}
+        assert card["kb_ref"].startswith("kb")
+    untrusted = json.dumps({"message": body["message"],
+                            "hints": body["hints"],
+                            "kb": body["catalog"]["kb_cards"]})
+    for forbidden in ("cust_0007", "sess_9", "attachment_id", "tool_result"):
+        assert forbidden not in untrusted
+
+    async def no_metadata():
+        return {"kbs": []}
+    monkeypatch.setattr("retriva_gateway.core.client.core_client.list_kbs",
+                        no_metadata)
+    r3.reset_kb_card_cache_for_tests()
+    serve(req("What is the return policy?"))
+    assert "kb_cards" not in router.requests[1]["catalog"]
+
+
 def test_request_without_kb_metadata_degrades_to_no_cards(router, monkeypatch):
     async def boom():
         raise RuntimeError("registry down")
