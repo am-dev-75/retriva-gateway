@@ -29,6 +29,7 @@ from retriva_gateway.core.models import ChatRequest
 from retriva_gateway.core.context import get_correlation_id
 from retriva_gateway.config import settings
 from retriva_gateway.core.routing.metrics import routing_metrics
+from retriva_gateway.core.system_kb import effective_kb_ids, rag_kb_ids
 
 router = APIRouter(tags=["chat"])
 
@@ -568,7 +569,7 @@ async def _router_v3_outcome(request: ChatRequest, verdict, corr_id: str,
     message = request.message or ""
     registry = build_default_tool_registry(
         allow_list=settings.AGENT_TOOL_ALLOWLIST or None)
-    cards = await r3.kb_cards_for(request.kb_ids)
+    cards = await r3.kb_cards_for(effective_kb_ids(request.kb_ids))
     catalog = build_catalog_v3(registry, kb_cards=cards)
     if note:
         _turn_note(
@@ -1208,7 +1209,7 @@ async def _agent_chat(request: ChatRequest, corr_id: str, *,
     citation_sink = None
     if KB_TOOL_NAME in registry.names():
         citation_sink = []
-        ctx.kb_ids = list(request.kb_ids or [])
+        ctx.kb_ids = effective_kb_ids(request.kb_ids)
         ctx.system_kb_id = (settings.AGENT_SYSTEM_KB_ID or "").strip()
         try:
             ctx.kb_filter_mode = FilterManager.validate_mode(
@@ -1582,7 +1583,7 @@ async def chat(request: ChatRequest):
     core_payload = {
         "model": "retriva",
         "messages": [{"role": "user", "content": message}],
-        "kb_ids": kb_ids,
+        "kb_ids": rag_kb_ids(kb_ids),
         "metadata_filters": normalized_filters,
         "metadata_filter_mode": metadata_filter_mode,
         "stream": stream

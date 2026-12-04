@@ -122,3 +122,28 @@ class SystemKbPresence:
             _count(f"system_kb_missing_total:{reason}")
         self._cache[collection] = (now, found)
         return found
+
+
+# ---------------------------------------------------------------------------
+# Spec 050 revision 5 (§7.5, D-37): the effective KB selection.
+# ---------------------------------------------------------------------------
+
+def effective_kb_ids(request_kb_ids: Optional[Iterable[str]]) -> List[str]:
+    """The operator-managed system KB first, then the request's KBs
+    without duplicates (§7.5).  A request cannot remove it.  With
+    ``AGENT_SYSTEM_KB_ID`` empty (the default) the request's own list is
+    returned, which is exactly today's behavior."""
+    from retriva_gateway.config import settings
+    system = (settings.AGENT_SYSTEM_KB_ID or "").strip()
+    ids = [k for k in (request_kb_ids or []) if k]
+    if not system:
+        return ids
+    return [system] + [k for k in ids if k != system]
+
+
+def rag_kb_ids(request_kb_ids: Optional[Iterable[str]]) -> List[str]:
+    """The KB list plain RAG forwards: the effective selection for a
+    non-empty request selection; an empty selection keeps today's meaning
+    (no KB filter), so the system KB never narrows an existing search."""
+    ids = list(request_kb_ids or [])
+    return effective_kb_ids(ids) if ids else ids

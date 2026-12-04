@@ -102,6 +102,10 @@ paths:
                       timestamp: { type: string }
                       citations:
                         type: array
+                        description: >-
+                          Unchanged on the RAG path. On agent-loop turns it
+                          is populated from search_knowledge_base results
+                          when that tool ran (Spec 050 §9.4); otherwise [].
                         items:
                           type: object
                           properties:
@@ -109,9 +113,28 @@ paths:
                             document_id: { type: string }
                             filename: { type: string }
                             text: { type: string }
+                            source_url: { type: string }
+                            evidence_class:
+                              type: string
+                              enum: [KNOWLEDGE_BASE, PRODUCT_GUIDE]
+                              description: >-
+                                Additive (Spec 050 §9.4, §7.5). PRODUCT_GUIDE
+                                marks a document of the operator-managed
+                                system product-guide KB.
+                      routing:
+                        $ref: "#/components/schemas/Routing"
                   - type: string
                     format: binary
                     description: Server-Sent Events stream
+        "409":
+          description: >-
+            Streaming refused (typed retry contract, workflow_stream_unsupported).
+            Spec 050 adds the reason plane_hint_data_requires_non_streaming for
+            an explicit plane_hint=data over streaming.
+        "422":
+          description: >-
+            plane_hint_conflict: force_deterministic=true with plane_hint=kb
+            (only when AGENT_PLANE_HINT_ENABLED). Typed and content-free.
 
   /gateway/kbs:
     get:
@@ -3856,6 +3879,12 @@ components:
         folder_upload: { type: boolean }
         speech_input: { type: boolean }
         auth: { type: boolean }
+        plane_routing:
+          type: boolean
+          description: >-
+            Additive (Spec 050). Present, and true, only when
+            AGENT_PLANE_HINT_ENABLED is true; the WebUI then shows the
+            three-way plane preference instead of the binary switch.
 
     KnowledgeBase:
       type: object
@@ -3901,6 +3930,75 @@ components:
         filters:
           type: object
           description: "[DEPRECATED] Legacy search filter dict."
+        session_id:
+          type: string
+          description: >-
+            The chat session id. With Spec 050 the WebUI sends a stable value
+            on every turn, but only when capabilities.plane_routing is true.
+            It keys the categorical plane memory together with the
+            authenticated tenant and principal; it never authorizes anything.
+        tools_enabled:
+          type: boolean
+          default: false
+          description: Opt-in for the attachment agent turn.
+        attachment_ids:
+          type: array
+          items: { type: string }
+          description: Attachment ids owned by session_id.
+        force_deterministic:
+          type: boolean
+          default: false
+          description: >-
+            Legacy alias of plane_hint=data (the Company database switch).
+            With force_deterministic=true and plane_hint=kb the request is a
+            422 plane_hint_conflict.
+        plane_hint:
+          type: string
+          enum: [auto, kb, data]
+          description: >-
+            Additive (Spec 050 §10.1). The typed plane preference: auto lets
+            the gateway decide, kb answers from the documents, data runs the
+            Company Intelligence plane. Honored only when
+            AGENT_PLANE_HINT_ENABLED is true; otherwise accepted and ignored.
+
+    Routing:
+      type: object
+      description: >-
+        Additive (Spec 050 §9.4, §10.2). Present on agent-loop turns only
+        when a Spec 050 flag is on. Categorical and content-free.
+      required: [planes, plane_source, plane_hint]
+      properties:
+        planes:
+          type: array
+          description: Planes served for this turn (sorted, unique).
+          items: { type: string, enum: [DATA, KB] }
+          maxItems: 2
+          uniqueItems: true
+        families:
+          type: array
+          description: >-
+            Router families (routing assistance only, not authorization). An
+            open set; clients must accept unknown values.
+          items: { type: string, pattern: "^[A-Z][A-Z0-9_]{1,31}$" }
+          maxItems: 3
+          uniqueItems: true
+        plane_source:
+          type: string
+          enum: [router, hint, attachment, safety, fallback, legacy]
+        plane_hint:
+          type: string
+          enum: [auto, kb, data]
+          description: The effective preference (force_deterministic maps to data).
+        evidence_classes:
+          type: array
+          items:
+            type: string
+            enum: [KNOWLEDGE_BASE, PRODUCT_GUIDE, RELATIONAL_BUSINESS_STORE]
+          uniqueItems: true
+        notice:
+          type: [string, "null"]
+          enum: [ATTACHMENT_NOT_USED_FOR_KB, null]
+      additionalProperties: false
 
     SearchRequest:
       type: object

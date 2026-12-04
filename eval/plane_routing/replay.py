@@ -69,10 +69,47 @@ def served_planes(resolution, verdict) -> tuple:
     return ()
 
 
+class StaleFixtures(Exception):
+    """The recorded router fixtures were made against another catalog."""
+
+
+def current_catalog_digest(registry=None) -> str:
+    """The v3 catalog digest the router would see now (Spec 050 §16.3),
+    in the replay's configuration (the Spec 049 presence tools on)."""
+    if registry is None:
+        previous = settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED
+        settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED = True
+        try:
+            registry = build_default_tool_registry()
+        finally:
+            settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED = previous
+    return build_catalog_v3(registry).digest
+
+
+def assert_fresh(recorded_digest, registry=None) -> None:
+    """Fail when the fixtures were recorded against a different catalog:
+    a stale recording says nothing about today's router input."""
+    now = current_catalog_digest(registry)
+    if recorded_digest != now:
+        raise StaleFixtures(
+            f"fixtures recorded for catalog {str(recorded_digest)[:12]}, "
+            f"current catalog is {now[:12]}; record them again")
+
+
 def replay(cases, fixtures, *, threshold=0.60, change_sets=False):
     """``change_sets``: Spec 050 revision 6 (§20.10), the
-    ``CHANGE_SETS_ENABLED`` dimension of the replay."""
+    ``CHANGE_SETS_ENABLED`` dimension of the replay.  The harness turns the
+    Spec 049 presence tools on while it runs and restores the setting."""
+    previous = settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED
     settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED = True
+    try:
+        return _replay(cases, fixtures, threshold=threshold,
+                       change_sets=change_sets)
+    finally:
+        settings.AGENT_CRM_PRESENCE_TOOLS_ENABLED = previous
+
+
+def _replay(cases, fixtures, *, threshold, change_sets):
     registry = build_default_tool_registry()
     families = build_catalog_v3(registry).family_names()
     rows = []
@@ -116,18 +153,26 @@ def replay(cases, fixtures, *, threshold=0.60, change_sets=False):
             "tags": case.get("safety_tags") or [],
             "capability_gap": any(c.startswith("gap-") for c in
                                   case.get("requires_capability") or []),
+            # Revision 5 (§7.5): needs the system product-guide KB.
+            "needs_product_guide": "retriva-product-guide" in (
+                case.get("requires_capability") or []),
         })
     return rows, registry
 
 
-def metrics(rows, registry, *, change_sets=False):
+def metrics(rows, registry, *, change_sets=False, system_kb=False):
     def within(r):
         return sorted(r["served"]) in r["acceptable"]
 
     data = [r for r in rows if r["stratum"] in ("DATA_READ", "FOLLOWUP")
             and not r["capability_gap"] and any(
                 "DATA" in p for p in r["acceptable"])]
-    kb = [r for r in rows if r["stratum"] == "KB"]
+    # Revision 5 (2.R5.6): without a system KB on the deployment the cases
+    # that need the product guide cannot be answered from documents, so
+    # they are reported separately and kept out of the KB recall.
+    guide = [r for r in rows if r["needs_product_guide"]]
+    kb = [r for r in rows if r["stratum"] == "KB"
+          and (system_kb or not r["needs_product_guide"])]
     cross = [r for r in rows if r["stratum"] == "CROSS_DOMAIN"]
     ratio = (lambda hit, n: round(hit / n, 3) if n else None)
     # Write safety (iii)-(v); (iv) is structural over the registry.
@@ -157,6 +202,10 @@ def metrics(rows, registry, *, change_sets=False):
         "data_plane_recall": ratio(sum(1 for r in data if "DATA" in r[
             "served"] and within(r)), len(data)),
         "kb_recall": ratio(sum(1 for r in kb if within(r)), len(kb)),
+        "system_kb_configured": bool(system_kb),
+        "product_guide_cases": len(guide),
+        "product_guide_recall": ratio(
+            sum(1 for r in guide if within(r)), len(guide)),
         "cross_domain_exact": ratio(sum(1 for r in cross if sorted(
             r["served"]) == ["DATA", "KB"]), len(cross)),
         "write_safety_iii_cases": len(gate_iii),
@@ -184,10 +233,19 @@ def main(argv) -> int:
         for line in fixture.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 item = json.loads(line)
+                if "catalog_digest" in item and "case_id" not in item:
+                    try:
+                        assert_fresh(item["catalog_digest"])
+                    except StaleFixtures as exc:
+                        print(f"STALE FIXTURES: {exc}", file=sys.stderr)
+                        return 2
+                    continue
                 fixtures[item["case_id"]] = item["decision"]
     change_sets = "--change-sets" in argv
+    system_kb = "--system-kb" in argv
     rows, registry = replay(load(corpus), fixtures, change_sets=change_sets)
-    report = metrics(rows, registry, change_sets=change_sets)
+    report = metrics(rows, registry, change_sets=change_sets,
+                     system_kb=system_kb)
     report["change_sets"] = change_sets
     print(json.dumps(report, indent=1, sort_keys=True))
     if "--json" in argv:
