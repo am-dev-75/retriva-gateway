@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 from enum import Enum
 
 class MetadataFilterMode(str, Enum):
@@ -37,6 +37,10 @@ class CapabilitiesResponse(BaseModel):
     folder_upload: bool
     speech_input: bool
     auth: bool
+    # Spec 050 (additive): present, and true, only when
+    # AGENT_PLANE_HINT_ENABLED is on.  The WebUI then shows the three-way
+    # plane preference instead of the binary switch.
+    plane_routing: Optional[bool] = None
 
 class HealthResponse(BaseModel):
     status: str = "healthy"
@@ -71,6 +75,11 @@ class ChatRequest(BaseModel):
     # consequential commands keep their existing command/confirmation
     # semantics. Absent/false preserves the current behavior byte-identically.
     force_deterministic: bool = False
+    # Spec 050 §10.1 (additive): the typed plane preference.  Honored only
+    # when AGENT_PLANE_HINT_ENABLED is on; ``force_deterministic`` stays as
+    # the alias of ``data``.  ``force_deterministic=true`` with
+    # ``plane_hint="kb"`` is a 422 ``plane_hint_conflict``.
+    plane_hint: Optional[Literal["auto", "kb", "data"]] = None
 
 class SearchRequest(BaseModel):
     query: str

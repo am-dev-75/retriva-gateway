@@ -165,6 +165,29 @@ class Settings(BaseSettings):
     AGENT_SEMANTIC_ROUTER_HTTP_TIMEOUT_SECONDS: float = 35.0
     AGENT_SEMANTIC_ROUTER_MAX_INPUT_CHARS: int = 2000
 
+    # --- Capability-grounded multi-plane routing (Spec 050 §13.1) ---
+    # Defaults reproduce today's behavior exactly.
+    # off: today.  shadow: the v3 router records, fire-and-forget; the
+    # served outcome is unchanged.  active: Spec 050 §5 + §8 decide.
+    AGENT_PLANE_ROUTER_MODE: Literal["off", "shadow", "active"] = "off"
+    # Registers the ``search_knowledge_base`` tool (effect READ).
+    AGENT_KB_TOOL_ENABLED: bool = False
+    # Honors the typed ``plane_hint`` (auto | kb | data) and advertises
+    # ``capabilities.plane_routing`` (the WebUI then shows the three-way
+    # preference instead of the binary switch).
+    AGENT_PLANE_HINT_ENABLED: bool = False
+    # v3 acceptance threshold, within [0.50, 0.95] (OP-5).
+    AGENT_PLANE_ROUTER_MIN_CONFIDENCE: float = 0.60
+    # Must exceed the Core v3 budget (D-21).
+    AGENT_PLANE_ROUTER_HTTP_TIMEOUT_SECONDS: float = 12.0
+    # Per-call retrieval timeout of ``search_knowledge_base`` (§9.1).
+    AGENT_KB_TOOL_TIMEOUT_SECONDS: float = 10.0
+    # Revision 5 (§7.5, D-37): the operator-managed, read-only system
+    # product-guide KB id.  Empty (the default) = none is configured, and
+    # every path behaves as before.  Stays empty on a deployment until
+    # the read-only enforcement of Spec 051 is deployed there (OP-31).
+    AGENT_SYSTEM_KB_ID: str = ""
+
     # --- Workflow-context registry (Spec 001 Phase C; addendum D-5) ---
     # Process-global, startup-validated bounds — they cannot vary by
     # tenant, principal, session, KB, request, metadata, message,
@@ -238,6 +261,40 @@ class Settings(BaseSettings):
             raise ValueError(
                 "AGENT_INTENT_CLASSIFIER_HTTP_TIMEOUT_SECONDS must be "
                 "positive")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_plane_router_policy(self) -> "Settings":
+        """Startup validation of the Spec 050 flags (§13.1): fails
+        startup on any violation."""
+        if (self.AGENT_PLANE_ROUTER_MODE != "off"
+                and self.AGENT_INTENT_ROUTER_MODE == "off"):
+            raise ValueError(
+                "AGENT_PLANE_ROUTER_MODE != off requires "
+                "AGENT_INTENT_ROUTER_MODE != off")
+        if (self.AGENT_PLANE_ROUTER_MODE == "active"
+                and not self.AGENT_KB_TOOL_ENABLED):
+            raise ValueError(
+                "AGENT_PLANE_ROUTER_MODE=active requires "
+                "AGENT_KB_TOOL_ENABLED=true")
+        if not 0.50 <= self.AGENT_PLANE_ROUTER_MIN_CONFIDENCE <= 0.95:
+            raise ValueError(
+                "AGENT_PLANE_ROUTER_MIN_CONFIDENCE must be within "
+                "[0.50, 0.95]")
+        if self.AGENT_PLANE_ROUTER_HTTP_TIMEOUT_SECONDS <= 0:
+            raise ValueError(
+                "AGENT_PLANE_ROUTER_HTTP_TIMEOUT_SECONDS must be positive")
+        if not 0 < self.AGENT_KB_TOOL_TIMEOUT_SECONDS < (
+                self.AGENT_TOOL_TIMEOUT_SECONDS):
+            raise ValueError(
+                "AGENT_KB_TOOL_TIMEOUT_SECONDS must be > 0 and below "
+                "AGENT_TOOL_TIMEOUT_SECONDS")
+        kb_id = self.AGENT_SYSTEM_KB_ID.strip()
+        if kb_id and (len(kb_id) > 64 or any(
+                c.isspace() or c == "," for c in kb_id)):
+            raise ValueError(
+                "AGENT_SYSTEM_KB_ID must be a single KB id (no spaces or "
+                "commas, at most 64 characters)")
         return self
 
     @model_validator(mode="after")

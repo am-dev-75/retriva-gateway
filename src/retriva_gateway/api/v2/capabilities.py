@@ -18,7 +18,8 @@ from retriva_gateway.config import settings
 
 router = APIRouter(tags=["capabilities"])
 
-@router.get("/capabilities", response_model=CapabilitiesResponse)
+@router.get("/capabilities", response_model=CapabilitiesResponse,
+            response_model_exclude_none=True)
 async def get_capabilities():
     return CapabilitiesResponse(
         chat=True,
@@ -28,5 +29,9 @@ async def get_capabilities():
         artifacts=settings.GATEWAY_ENABLE_ARTIFACTS,
         folder_upload=settings.GATEWAY_ENABLE_FOLDER_UPLOAD,
         speech_input=settings.GATEWAY_ENABLE_SPEECH_INPUT,
-        auth=settings.GATEWAY_ENABLE_AUTH
+        auth=settings.GATEWAY_ENABLE_AUTH,
+        # Spec 050 (additive): present only when the hint flag is on, so
+        # the response is byte-identical otherwise.
+        plane_routing=(True if settings.AGENT_PLANE_HINT_ENABLED
+                       else None),
     )
