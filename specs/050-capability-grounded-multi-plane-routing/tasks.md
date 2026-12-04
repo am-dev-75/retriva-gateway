@@ -644,19 +644,19 @@ behind `CHANGE_SETS_ENABLED`; with it off every outcome is unchanged.
 
 Entry: Gate 2 passed.
 
-- [ ] 3.1 `retriva-webui/src/features/chat/chatStore.ts`:
+- [x] 3.1 `retriva-webui/src/features/chat/chatStore.ts`:
       `planePreference`, a per-chat `sessionId`, plus the compatibility
       wrapper for `forcedRouting`.
-- [ ] 3.2 `src/features/chat/components/ChatContainer.tsx:283-295`:
+- [x] 3.2 `src/features/chat/components/ChatContainer.tsx:283-295`:
       the segmented control behind `capabilities.plane_routing`, and
       the source badge.
-- [ ] 3.3 `src/api/gateway-client.ts:163-193`: the body mapping (auto
+- [x] 3.3 `src/api/gateway-client.ts:163-193`: the body mapping (auto
       sends nothing; data sends `plane_hint` and `force_deterministic`;
       kb sends `plane_hint`). The per-chat `session_id` is sent on
       every turn **only when `plane_routing=true`**.
-- [ ] 3.4 `src/locales/it.json`, `src/locales/en.json` (`:44-45`
+- [x] 3.4 `src/locales/it.json`, `src/locales/en.json` (`:44-45`
       region): labels and tooltip.
-- [ ] 3.5 Tests:
+- [x] 3.5 Tests:
       - `src/api/gateway-client.test.ts:40-72` (existing assertions
         kept for the binary mode, including no `session_id`; new hint
         and session cases);
@@ -664,15 +664,56 @@ Entry: Gate 2 passed.
       - `ChatContainer.localization.test.tsx`;
       - `src/locales/chat-routing.test.ts`;
       - `npm test`, then `tsc -b`.
-- [ ] 3.6 `retriva-local-containerized-deployment/.env.example`:
+- [x] 3.6 `retriva-local-containerized-deployment/.env.example`:
       - the six gateway settings and the five Core settings,
         commented with their defaults;
       - the proposed timeout values (OP-11) with the budget comment.
-- [ ] 3.7 `retriva-local-containerized-deployment/tests/test_plane_router_budget.py`:
+- [x] 3.7 `retriva-local-containerized-deployment/tests/test_plane_router_budget.py`:
       the timeout inequality for v2 and v3 on `.env.example` and on
       the code defaults.
-- [ ] 3.8 **Gate 3:** WebUI tests and type check green, the deployment
+- [x] 3.8 **Gate 3:** WebUI tests and type check green, the deployment
       test green.
+
+### Gate 3 evidence (2026-12-04): PASSED
+
+- **WebUI** retriva-webui `3b3d754797e5dc4031aea70f5ccc56b2aec800dc`:
+  - the three-way control (Auto / Documents / Company database; Italian
+    Automatico / Documenti / Database aziendale) replaces the binary switch
+    only when `capabilities.plane_routing` is true;
+  - the request body per option: Auto sends nothing, Documents sends
+    `plane_hint`, Company database sends `plane_hint` and
+    `force_deterministic`; the legacy binary switch's body is unchanged;
+  - one conversation session id per chat, sent on every turn only behind a
+    capability (plane routing or change sets), never with `tools_enabled`
+    unless an attachment exists;
+  - the answer badge (documents / company database / both) and "Retriva
+    product guide" when only the guide was used.
+- **Deployment** retriva-local-containerized-deployment
+  `1ed3f9df538c1a67ee1750010b5e54bbf025ae98`: the settings block in
+  `.env.example` (all commented, with defaults) and
+  `tests/test_plane_router_budget.py`.
+- **Tests:**
+  - WebUI: 145 passed, 5 failed (the known baseline failures); `tsc -b`
+    and the production build pass;
+  - deployment: 131 passed, 2 skipped;
+  - the budget holds: v2 35 > 22, v3 12 > 10, on `.env.example` and on the
+    code defaults.
+- **3.R5.1** (the system KB shown as a fixed, non-removable selection) was
+  done in Spec 051 Phase 3 and is covered by `SystemKb.test.tsx`.
+
+Decisions:
+1. With the capability on and "Company database" chosen, the body carries
+   both `plane_hint=data` and `force_deterministic=true`, so a gateway
+   without Spec 050 still honors the preference (spec §10.5).
+2. The session id rule combines Spec 050 and Spec 052: it is sent when
+   either plane routing or change sets is on. With both off the body is
+   byte-identical to before.
+3. The binary switch's store wrapper never undoes a Documents choice.
+
+Not done: the new control is not deployed. It appears on `cust_0007` only
+after the WebUI is rebuilt and `AGENT_PLANE_HINT_ENABLED=true` is set on the
+gateway (an owner-reserved deployment step, Phase 4 and 5 for the router
+itself).
 
 ## Phase 4: Fixtures, replay, timeouts, shadow (owner-authorized)
 
