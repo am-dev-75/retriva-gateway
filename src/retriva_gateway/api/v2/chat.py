@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse, JSONResponse
 from retriva_gateway.core.client import core_client
 from retriva_gateway.core.filters import FilterManager
@@ -50,7 +50,8 @@ def _build_routing_context(request: ChatRequest, corr_id: str):
     return routing, key
 
 
-def _run_agent_mode(request: ChatRequest, corr_id: str) -> Optional[JSONResponse]:
+def _run_agent_mode(request: ChatRequest, corr_id: str,
+                    hint: str = "auto") -> Optional[JSONResponse]:
     """Decide whether this request should run the tool-calling agent loop.
 
     Agent mode runs when: tools are enabled in config, the request is
@@ -74,6 +75,12 @@ def _run_agent_mode(request: ChatRequest, corr_id: str) -> Optional[JSONResponse
     """
     if not settings.AGENT_TOOLS_ENABLED:
         return None
+    if settings.AGENT_PLANE_HINT_ENABLED:
+        # Spec 050 §10: hinted turns and attachment turns (``hint`` is the
+        # normalized preference; "auto" when the hint flag is off).
+        handled = _hinted_route(request, corr_id, hint)
+        if handled is not _UNHANDLED:
+            return handled
     if request.tools_enabled and request.session_id:
         if request.stream:
             # Agent mode is non-streaming in v1; fall back to plain chat.
@@ -95,32 +102,7 @@ def _run_agent_mode(request: ChatRequest, corr_id: str) -> Optional[JSONResponse
         # never a tool; it never claims a mutation occurred.
         if settings.AGENT_INTENT_ROUTER_MODE == "off":
             return None
-        from retriva_gateway.core.routing.pipeline import (
-            StreamingDecision,
-            classify_streaming_message,
-        )
-        decision, family, engine_result = classify_streaming_message(
-            request.message or "")
-        if decision is StreamingDecision.REFUSE_STREAM:
-            # 7.2: deterministic workflow command over streaming —
-            # typed 409, no SSE start, no tool, no execution claim.
-            routing_metrics().inc(
-                "routing_decision_total", route="REFUSE_STREAM",
-                source="deterministic")
-            return _streaming_refusal(family, corr_id, request.message)
-        if decision is StreamingDecision.STREAM_CLARIFY:
-            # 7.3: workflow-adjacent ambiguity — neutral streamed
-            # clarification (no classifier call, no retrieval, no
-            # tools); the classifier is structurally bypassed here.
-            routing_metrics().inc(
-                "classifier_bypass_total", reason="streaming")
-            routing_metrics().inc(
-                "routing_decision_total", route="STREAM_CLARIFY",
-                source="deterministic")
-            return _streaming_clarification(corr_id, engine_result, request.message)
-        # 7.1 / non-adjacent ambiguity: the unchanged cited SSE RAG
-        # passthrough below.
-        return None
+        return _stream_gate_response(request, corr_id)
     if settings.AGENT_INTENT_ROUTER_MODE == "off":
         # Legacy router — authoritative path in off (Spec 001 §Activation
         # model); do not reimplement legacy behavior in the new engine.
@@ -201,8 +183,172 @@ def _run_agent_mode(request: ChatRequest, corr_id: str) -> Optional[JSONResponse
     return None
 
 
+def _stream_gate_response(request: ChatRequest, corr_id: str):
+    """The deterministic streaming gate (Spec 001 Phase E), engine only:
+    never the classifier, never the registry, never the agent loop,
+    never a tool.  Returns the typed 409 (7.2), the neutral streamed
+    clarification (7.3), or ``None`` for the unchanged cited SSE RAG
+    passthrough (7.1 and non-adjacent ambiguity)."""
+    from retriva_gateway.core.routing.pipeline import (
+        StreamingDecision,
+        classify_streaming_message,
+    )
+    decision, family, engine_result = classify_streaming_message(
+        request.message or "")
+    if decision is StreamingDecision.REFUSE_STREAM:
+        # 7.2: deterministic workflow command over streaming —
+        # typed 409, no SSE start, no tool, no execution claim.
+        routing_metrics().inc(
+            "routing_decision_total", route="REFUSE_STREAM",
+            source="deterministic")
+        return _streaming_refusal(family, corr_id, request.message)
+    if decision is StreamingDecision.STREAM_CLARIFY:
+        # 7.3: workflow-adjacent ambiguity — neutral streamed
+        # clarification (no classifier call, no retrieval, no
+        # tools); the classifier is structurally bypassed here.
+        routing_metrics().inc(
+            "classifier_bypass_total", reason="streaming")
+        routing_metrics().inc(
+            "routing_decision_total", route="STREAM_CLARIFY",
+            source="deterministic")
+        return _streaming_clarification(corr_id, engine_result,
+                                        request.message)
+    # 7.1 / non-adjacent ambiguity: the unchanged cited SSE RAG
+    # passthrough.
+    return None
+
+
 # Sentinel returned by _run_agent_mode when the agent path should run.
 _AGENT_SENTINEL = object()
+
+#: Spec 050 (§10): the hinted-plane router did not handle the turn; the
+#: existing path decides.
+_UNHANDLED = object()
+
+
+def _assistant_json(text: str) -> JSONResponse:
+    """A closed assistant message with no citations (a clarification)."""
+    return JSONResponse(content={
+        "id": f"msg_{datetime.datetime.now().timestamp()}",
+        "role": "assistant",
+        "content": text,
+        "timestamp": datetime.datetime.now().isoformat(),
+        "citations": [],
+    })
+
+
+def _route_message(request: ChatRequest, corr_id: str):
+    """Deterministic routing of one non-streaming message.  Mode off keeps
+    its rollback invariant: no workflow-context registry is constructed
+    or read."""
+    from retriva_gateway.core.routing import route_non_streaming
+    if settings.AGENT_INTENT_ROUTER_MODE == "off":
+        return route_non_streaming(request.message or "")
+    routing, _key = _build_routing_context(request, corr_id)
+    return route_non_streaming(request.message or "", routing=routing)
+
+
+def _serve_resolution(res, routed, request: ChatRequest, corr_id: str):
+    """Turn a plane :class:`Resolution` (Spec 050 §8.1) into what the
+    endpoint serves: ``None`` (Core RAG), a loop admission, or a closed
+    clarification response."""
+    from retriva_gateway.agent.tool_effects import Admission
+    from retriva_gateway.core.routing import plane_resolution as pr
+    from retriva_gateway.core.routing.clarifications import (
+        attachment_write_unclear,
+        kb_selected_clarification,
+        write_not_recognized,
+    )
+    from retriva_gateway.core.routing.messages import detect_language
+
+    message = request.message or ""
+    language = detect_language(message)
+    kind = res.kind
+    logger.info(f"[{corr_id}] Chat routing: plane resolution "
+                f"(kind={kind}, admission={res.admission}, "
+                f"source={res.plane_source})")
+    if kind == pr.RAG:
+        return None
+    if kind == pr.LOOP:
+        if res.admission == Admission.FULL.value:
+            if routed.claimed is not None or routed.resolved is not None:
+                return _AgentAdmission(
+                    claimed=routed.claimed, resolved=routed.resolved)
+            return _AGENT_SENTINEL
+        return _ForcedReadAdmission(
+            res.admission, planes=res.planes, families=res.families,
+            plane_source=res.plane_source, notice=res.notice)
+    if kind == pr.TODAY:
+        return _deterministic_outcome(routed, corr_id, message)
+    if kind == pr.CLARIFY_CONSEQUENTIAL:
+        return _assistant_json(_localized_clarification(routed, message))
+    if kind == pr.CLARIFY_KB_SELECTED:
+        return _assistant_json(kb_selected_clarification(language))
+    if kind == pr.WRITE_NOT_RECOGNIZED:
+        return _assistant_json(write_not_recognized(language))
+    if kind == pr.ATTACHMENT_WRITE_UNCLEAR:
+        return _assistant_json(attachment_write_unclear(language))
+    raise ValueError(f"unservable resolution kind: {kind!r}")
+
+
+def _hinted_route(request: ChatRequest, corr_id: str, hint: str):
+    """Spec 050 §10.2-§10.4, with ``AGENT_PLANE_HINT_ENABLED`` on.
+
+    Handles every hinted turn (``kb``, ``data`` and the legacy
+    ``force_deterministic`` alias) and every non-streaming attachment
+    turn; an ``auto`` turn without an attachment is left to the existing
+    path (``_UNHANDLED``).  The deterministic safety layer always runs
+    first and its terminal outcomes win.
+    """
+    from retriva_gateway.core.routing import plane_resolution as pr
+    from retriva_gateway.core.routing.safety import safety_verdict
+
+    if hint == "auto" and request.force_deterministic:
+        hint = "data"                  # the legacy alias (§10.1)
+    attachment = bool(request.tools_enabled and request.session_id)
+    hinted = hint != "auto" or request.force_deterministic
+
+    if request.stream:
+        if not hinted:
+            return _UNHANDLED
+        # F-3: the streaming gate first, whatever the hint.
+        gate = _stream_gate_response(request, corr_id)
+        if gate is not None:
+            return gate
+        if request.plane_hint == "data":
+            # Explicit ``data``: typed 409 with the existing retry
+            # contract.  The legacy alias falls through to SSE RAG.
+            return _streaming_refusal(
+                None, corr_id, request.message,
+                reason="plane_hint_data_requires_non_streaming")
+        return None
+
+    if attachment:
+        if hint == "kb":
+            # The attachment is not used (OP-8); answer from the documents.
+            return None
+        routed = _route_message(request, corr_id)
+        res = pr.resolve_planes(
+            safety_verdict(routed, path="attachment"), path="attachment",
+            mode=settings.AGENT_PLANE_ROUTER_MODE,
+            plain_verdict=safety_verdict(routed, path="auto"),
+            change_sets=settings.CHANGE_SETS_ENABLED)
+        return _serve_resolution(res, routed, request, corr_id)
+
+    if hint == "kb":
+        routed = _route_message(request, corr_id)
+        res = pr.resolve_planes(
+            safety_verdict(routed, path="auto"), path="kb",
+            mode=settings.AGENT_PLANE_ROUTER_MODE,
+            change_sets=settings.CHANGE_SETS_ENABLED)
+        return _serve_resolution(res, routed, request, corr_id)
+
+    if hint == "data":
+        # The addendum matrix (no router call): safety first, then the
+        # read admission of Spec 050 §5.1.
+        return _forced_agent_route(request, corr_id)
+
+    return _UNHANDLED
 
 
 class _AgentAdmission:
@@ -229,8 +375,16 @@ class _ForcedReadAdmission:
     informational and ambiguous turns).
     """
 
-    def __init__(self, admission: str):
+    def __init__(self, admission: str, *, planes=(), families=(),
+                 plane_source: str = "engine", notice=None):
         self.admission = admission
+        # Spec 050 §9.3, §12: the routed planes and families and where
+        # the decision came from (content-free, closed values); used for
+        # the routing context line and the routing record.
+        self.planes = tuple(planes)
+        self.families = tuple(families)
+        self.plane_source = plane_source
+        self.notice = notice
 
 
 def _family_admission() -> str:
@@ -416,7 +570,8 @@ _STREAM_REFUSAL_REASON = "streaming_workflow_command"
 
 
 def _streaming_refusal(family, corr_id: str,
-                       message: str = "") -> JSONResponse:
+                       message: str = "",
+                       reason: str = _STREAM_REFUSAL_REASON) -> JSONResponse:
     """7.2 (Spec 001 C5): the typed 409 with the machine-readable
     retry contract.  No SSE starts; no tool; the Gateway performs no
     automatic retry; the body never contains the raw message, tool
@@ -431,7 +586,7 @@ def _streaming_refusal(family, corr_id: str,
             "endpoint": _CHAT_ENDPOINT_PATH,
         },
         "correlation_id": corr_id,
-        "reason": _STREAM_REFUSAL_REASON,
+        "reason": reason,
     }
     # workflow_family only when safely known deterministically.
     if family:
@@ -980,7 +1135,27 @@ async def chat(request: ChatRequest):
     # legacy D5 503 body); shadow/active use the deterministic pipeline
     # (generic family-neutral 503 body) and may return a typed
     # clarification instead of entering the loop.
-    agent_result = _run_agent_mode(request, corr_id)
+    hint = "auto"
+    if settings.AGENT_PLANE_HINT_ENABLED:
+        # Spec 050 §10.1: normalize the typed preference; a conflict is a
+        # typed, content-free 422.
+        from retriva_gateway.core.routing.plane_resolution import (
+            PlaneHintConflict,
+            effective_hint,
+        )
+        try:
+            hint = effective_hint(request.force_deterministic,
+                                  request.plane_hint, hint_flag=True)
+        except PlaneHintConflict:
+            raise HTTPException(status_code=422, detail={
+                "code": "plane_hint_conflict",
+                "message": ("force_deterministic cannot be combined with "
+                            "plane_hint=kb"),
+            })
+    elif request.plane_hint is not None:
+        logger.info(f"[{corr_id}] plane_hint ignored "
+                    "(AGENT_PLANE_HINT_ENABLED is off)")
+    agent_result = _run_agent_mode(request, corr_id, hint=hint)
     if isinstance(agent_result, _SemanticEligible):
         agent_result = await _resolve_semantic(
             request, agent_result, corr_id)

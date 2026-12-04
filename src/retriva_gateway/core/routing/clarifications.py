@@ -149,3 +149,21 @@ ATTACHMENT_WRITE_UNCLEAR_TEMPLATES = {
 def attachment_write_unclear(language: str) -> str:
     return ATTACHMENT_WRITE_UNCLEAR_TEMPLATES.get(
         language, ATTACHMENT_WRITE_UNCLEAR_TEMPLATES["en"])
+
+
+#: Spec 050 §10.2 (revision 4, W-6): the user chose "Documents" but the
+#: message is an operation on company data (a command, a confirmation, a
+#: multi-intent or unresolved command).  Nothing runs; the user is asked
+#: to switch.  Closed text; never echoes the message or names a tool.
+KB_SELECTED_TEMPLATES = {
+    "it": ("Hai scelto di cercare solo nei documenti, quindi non ho "
+           "eseguito nulla. Per eseguire questa operazione passa ad "
+           "Automatico o a Database aziendale e riprova."),
+    "en": ("You chose to search the documents only, so nothing was "
+           "executed. To run this operation, switch to Auto or Company "
+           "database and try again."),
+}
+
+
+def kb_selected_clarification(language: str) -> str:
+    return KB_SELECTED_TEMPLATES.get(language, KB_SELECTED_TEMPLATES["en"])
