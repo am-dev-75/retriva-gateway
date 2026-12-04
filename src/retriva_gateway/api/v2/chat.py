@@ -75,7 +75,8 @@ def _run_agent_mode(request: ChatRequest, corr_id: str,
     """
     if not settings.AGENT_TOOLS_ENABLED:
         return None
-    if settings.AGENT_PLANE_HINT_ENABLED:
+    if (settings.AGENT_PLANE_HINT_ENABLED
+            or settings.AGENT_PLANE_ROUTER_MODE == "active"):
         # Spec 050 §10: hinted turns and attachment turns (``hint`` is the
         # normalized preference; "auto" when the hint flag is off).
         handled = _hinted_route(request, corr_id, hint)
@@ -125,6 +126,15 @@ def _run_agent_mode(request: ChatRequest, corr_id: str,
     routing, key = _build_routing_context(request, corr_id)
     routed = route_non_streaming(request.message or "", routing=routing)
     decision = routed.decision
+    if settings.AGENT_PLANE_ROUTER_MODE != "off":
+        # Spec 050: the plane router (v3).  ``active`` decides the served
+        # plane (awaited by the endpoint); ``shadow`` records only and the
+        # path below serves exactly what it serves today.
+        from retriva_gateway.core.routing.safety import safety_verdict
+        verdict = safety_verdict(routed, path="auto")
+        if settings.AGENT_PLANE_ROUTER_MODE == "active":
+            return _PlaneEligible(routed=routed, verdict=verdict)
+        _shadow_v3(request, routed, verdict, corr_id)
     # Spec 040 Phase C: when enabled, the semantic router supersedes the
     # Phase D advisory window on its exact input band.  Safety outcomes
     # and out-of-band turns keep the deterministic behavior below.
@@ -284,6 +294,12 @@ def _serve_resolution(res, routed, request: ChatRequest, corr_id: str):
         return _assistant_json(_localized_clarification(routed, message))
     if kind == pr.CLARIFY_KB_SELECTED:
         return _assistant_json(kb_selected_clarification(language))
+    if kind == pr.CLARIFY_TEMPLATE:
+        from retriva_gateway.core.routing.clarifications import (
+            capability_clarification,
+        )
+        return _assistant_json(capability_clarification(
+            res.clarify_reason or "AMBIGUOUS_PLANE", language))
     if kind == pr.WRITE_NOT_RECOGNIZED:
         return _assistant_json(write_not_recognized(language))
     if kind == pr.ATTACHMENT_WRITE_UNCLEAR:
@@ -303,10 +319,11 @@ def _hinted_route(request: ChatRequest, corr_id: str, hint: str):
     from retriva_gateway.core.routing import plane_resolution as pr
     from retriva_gateway.core.routing.safety import safety_verdict
 
-    if hint == "auto" and request.force_deterministic:
+    hint_on = settings.AGENT_PLANE_HINT_ENABLED
+    if hint_on and hint == "auto" and request.force_deterministic:
         hint = "data"                  # the legacy alias (§10.1)
     attachment = bool(request.tools_enabled and request.session_id)
-    hinted = hint != "auto" or request.force_deterministic
+    hinted = hint_on and (hint != "auto" or request.force_deterministic)
 
     if request.stream:
         if not hinted:
@@ -328,10 +345,15 @@ def _hinted_route(request: ChatRequest, corr_id: str, hint: str):
             # The attachment is not used (OP-8); answer from the documents.
             return None
         routed = _route_message(request, corr_id)
+        verdict = safety_verdict(routed, path="attachment")
+        plain = safety_verdict(routed, path="auto")
+        mode = settings.AGENT_PLANE_ROUTER_MODE
+        if pr.router_call_needed(verdict, "attachment", mode):
+            # §10.3 step 4: one router call, awaited by the endpoint.
+            return _PlaneEligible(routed=routed, verdict=verdict,
+                                  path="attachment", plain_verdict=plain)
         res = pr.resolve_planes(
-            safety_verdict(routed, path="attachment"), path="attachment",
-            mode=settings.AGENT_PLANE_ROUTER_MODE,
-            plain_verdict=safety_verdict(routed, path="auto"),
+            verdict, path="attachment", mode=mode, plain_verdict=plain,
             change_sets=settings.CHANGE_SETS_ENABLED)
         return _serve_resolution(res, routed, request, corr_id)
 
@@ -349,6 +371,124 @@ def _hinted_route(request: ChatRequest, corr_id: str, hint: str):
         return _forced_agent_route(request, corr_id)
 
     return _UNHANDLED
+
+
+class _PlaneEligible:
+    """A turn whose served plane the v3 router decides (Spec 050 §8, mode
+    ``active``).  Returned by the synchronous ``_run_agent_mode`` and
+    resolved by ``_resolve_plane``, the single awaited call site."""
+
+    def __init__(self, *, routed, verdict, path: str = "auto",
+                 plain_verdict=None):
+        self.routed = routed
+        self.verdict = verdict
+        self.path = path
+        self.plain_verdict = plain_verdict
+
+
+_plane_memory_singleton = None
+
+
+def _plane_memory():
+    global _plane_memory_singleton
+    if _plane_memory_singleton is None:
+        from retriva_gateway.core.routing.plane_memory import PlaneMemory
+        _plane_memory_singleton = PlaneMemory()
+    return _plane_memory_singleton
+
+
+def _plane_memory_key(request: ChatRequest):
+    """Tenant + authenticated principal + session (never request-supplied
+    identity, D-18).  ``None`` without a session id: no memory."""
+    if not request.session_id:
+        return None
+    from retriva_gateway.core.context import get_principal
+    from retriva_gateway.core.routing.plane_memory import PlaneMemory
+    return PlaneMemory.key(settings.DEFAULT_TENANT_ID, get_principal().id,
+                           request.session_id)
+
+
+def _remember_planes(request: ChatRequest, res) -> None:
+    """Record the served planes and families (categorical only)."""
+    from retriva_gateway.core.routing import plane_resolution as pr
+    key = _plane_memory_key(request)
+    if key is None or res.kind not in (pr.LOOP, pr.RAG):
+        return
+    planes = set(res.planes) & {"DATA", "KB"}
+    if not planes:
+        return
+    try:
+        _plane_memory().record(key, planes, res.families)
+    except ValueError:
+        pass                       # a malformed value is never stored
+
+
+async def _router_v3_outcome(request: ChatRequest, verdict, corr_id: str,
+                             *, attachment: bool):
+    """The ONE v3 router call of a turn (Spec 050 §6, D-6)."""
+    from retriva_gateway.agent.tools import build_default_tool_registry
+    from retriva_gateway.core.routing import router_v3 as r3
+    from retriva_gateway.core.routing.catalog_v3 import build_catalog_v3
+    from retriva_gateway.core.routing.messages import detect_language
+
+    message = request.message or ""
+    registry = build_default_tool_registry(
+        allow_list=settings.AGENT_TOOL_ALLOWLIST or None)
+    cards = await r3.kb_cards_for(request.kb_ids)
+    catalog = build_catalog_v3(registry, kb_cards=cards)
+    key = _plane_memory_key(request)
+    body = r3.build_v3_request(
+        message, language=detect_language(message), verdict=verdict,
+        catalog_payload=catalog.payload(), correlation_id=corr_id,
+        previous=_plane_memory().previous(key) if key else None,
+        attachment_present=attachment)
+    transport = r3.CoreEndpointRouterV3(
+        timeout_seconds=settings.AGENT_PLANE_ROUTER_HTTP_TIMEOUT_SECONDS)
+    return await r3.call_router_v3(
+        body, transport=transport, catalog_families=catalog.family_names(),
+        attachment_present=attachment)
+
+
+def _shadow_v3(request: ChatRequest, routed, verdict, corr_id: str) -> None:
+    """Shadow mode (§8.4): the same call, fire-and-forget; the served
+    outcome is whatever the unchanged path serves."""
+    from retriva_gateway.core.routing import plane_resolution as pr
+    from retriva_gateway.core.routing.router_v3 import shadow_dispatcher
+    if not pr.router_call_needed(verdict, "auto", "active"):
+        return
+
+    async def call():
+        return await _router_v3_outcome(request, verdict, corr_id,
+                                        attachment=False)
+
+    shadow_dispatcher().dispatch(
+        call, correlation_id=corr_id,
+        safety_class=verdict.safety_class.value, served=routed.route.value)
+
+
+async def _resolve_plane(request: ChatRequest, eligible: "_PlaneEligible",
+                         corr_id: str):
+    """Mode ``active``: at most one router call, then the §5-§8 outcome."""
+    from retriva_gateway.core.routing import plane_resolution as pr
+
+    mode = settings.AGENT_PLANE_ROUTER_MODE
+    decision = None
+    if pr.router_call_needed(eligible.verdict, eligible.path, mode):
+        outcome = await _router_v3_outcome(
+            request, eligible.verdict, corr_id,
+            attachment=eligible.path == "attachment")
+        decision = outcome.decision
+        logger.info(
+            f"[{corr_id}] plane router v3: ok={outcome.ok} "
+            f"failure={outcome.failure} "
+            f"latency={outcome.latency_seconds:.2f}s")
+    res = pr.resolve_planes(
+        eligible.verdict, path=eligible.path, mode=mode, decision=decision,
+        threshold=settings.AGENT_PLANE_ROUTER_MIN_CONFIDENCE,
+        plain_verdict=eligible.plain_verdict,
+        change_sets=settings.CHANGE_SETS_ENABLED)
+    _remember_planes(request, res)
+    return _serve_resolution(res, eligible.routed, request, corr_id)
 
 
 class _AgentAdmission:
@@ -1156,6 +1296,9 @@ async def chat(request: ChatRequest):
         logger.info(f"[{corr_id}] plane_hint ignored "
                     "(AGENT_PLANE_HINT_ENABLED is off)")
     agent_result = _run_agent_mode(request, corr_id, hint=hint)
+    if isinstance(agent_result, _PlaneEligible):
+        # Spec 050 mode ``active``: the single awaited router call site.
+        agent_result = await _resolve_plane(request, agent_result, corr_id)
     if isinstance(agent_result, _SemanticEligible):
         agent_result = await _resolve_semantic(
             request, agent_result, corr_id)

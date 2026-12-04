@@ -167,3 +167,53 @@ KB_SELECTED_TEMPLATES = {
 
 def kb_selected_clarification(language: str) -> str:
     return KB_SELECTED_TEMPLATES.get(language, KB_SELECTED_TEMPLATES["en"])
+
+
+#: Spec 050 §8.1: the closed, capability-aware clarification of a v3
+#: ``clarify=true`` decision, by the router's closed reason.  Never echoes
+#: the message and names no tool.
+CAPABILITY_CLARIFICATIONS = {
+    "AMBIGUOUS_PLANE": {
+        "it": ("Posso rispondere dai documenti o dai dati aziendali, ma "
+               "non ho capito quale fonte usare. Riformula la domanda, "
+               "oppure indica se parli di documenti o di dati (per "
+               "esempio una campagna o un'azienda)."),
+        "en": ("I can answer from the documents or from the company data, "
+               "but I could not tell which source to use. Please "
+               "rephrase, or say whether you mean documents or data (for "
+               "example a campaign or a company)."),
+    },
+    "AMBIGUOUS_ENTITY": {
+        "it": ("Non ho capito a quale azienda, campagna o record ti "
+               "riferisci. Indica il nome o il codice."),
+        "en": ("I could not tell which company, campaign or record you "
+               "mean. Please give its name or code."),
+    },
+    # WRITE_WITHOUT_TARGET always arrives with write_requested=true, which
+    # plane resolution serves as write handling (§8.2) before any
+    # clarification, so it has no text here.
+    "OUT_OF_SCOPE": {
+        "it": ("Questa richiesta è fuori da ciò che posso fare qui: "
+               "rispondere dai documenti e dai dati aziendali, e preparare "
+               "modifiche che poi rivedi tu. Riformulala, oppure indica "
+               "cosa vuoi sapere."),
+        "en": ("This request is outside what I can do here: answer from "
+               "the documents and the company data, and prepare changes "
+               "for you to review. Please rephrase it, or say what you "
+               "want to know."),
+    },
+    "UNSUPPORTED_FORMAT": {
+        "it": ("Il formato richiesto non è supportato. Controlla il file o "
+               "il formato indicato e riprova."),
+        "en": ("The requested format is not supported. Please check the "
+               "file or the format and try again."),
+    },
+}
+
+
+def capability_clarification(reason: str, language: str) -> str:
+    """The localized text for a v3 clarify reason (unknown reasons get the
+    ambiguous-plane text)."""
+    by_language = CAPABILITY_CLARIFICATIONS.get(
+        reason, CAPABILITY_CLARIFICATIONS["AMBIGUOUS_PLANE"])
+    return by_language.get(language, by_language["en"])
