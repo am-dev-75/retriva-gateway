@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Typed tool-effect contract and agent-loop admission levels.
 
 Spec 050 §5.1 / D-31 / D-34

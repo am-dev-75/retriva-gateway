@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Replay the plane-routing corpus through the real gateway logic.
 
 Spec 050 §16.3.  For each case the deterministic engine, the safety

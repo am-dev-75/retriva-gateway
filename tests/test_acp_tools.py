@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ACP chat tools (Spec 020 / ADR-023): direct executor tests with a
 mocked CRM transport (pattern of test_import_tools.py).
 

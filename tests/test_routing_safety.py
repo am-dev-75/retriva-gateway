@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 050 Phase 1, task 1.4 (§5.2-§5.3, D-2, D-3, D-29, D-35):
 ``core/routing/safety.py``.  The safety layer decides terminal classes and
 admission constraints only, never a plane."""

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 050 Phase 1, task 1.10 (§6.2, D-6): the gateway validator for the
 router contract v3 accepts closed decisions and rejects every class of
 malformed, permissive or free-text output."""

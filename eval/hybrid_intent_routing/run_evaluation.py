@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Phase F offline evaluation harness (Spec 001 / ADR-0002).
 
 Deterministic, offline, provider-neutral.  Uses NO network, NO OpenRouter,

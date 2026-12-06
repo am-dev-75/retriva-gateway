@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Engine-only baseline of the plane-routing corpus (Spec 050 §16.4).
 
 Runs ONLY the pure deterministic engine and the safety verdict over the

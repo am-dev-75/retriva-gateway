@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Safety verdict over the deterministic engine (Spec 050 §5.2-§5.3, D-2,
 D-3, D-29, D-35; ADR-049).
 

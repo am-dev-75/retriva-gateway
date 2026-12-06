@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Company-list attachment resolution: chat tool + prompt guidance.
 
 Read-only target-list resolution (Spec 043): the model can now parse a

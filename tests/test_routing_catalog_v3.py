@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 050 Phase 1, task 1.11 (§7, D-7, D-28): catalog v3, the KB card,
 and the plane-tool exclusion from v2 cards."""
 

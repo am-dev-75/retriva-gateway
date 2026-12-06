@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """KB card for the plane router (Spec 050 §7.2; OP-7 approved).
 
 Pure builder plus a small TTL cache with an injected fetcher and clock

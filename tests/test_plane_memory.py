@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 050 Phase 1, task 1.12 (§11.1, D-18): plane memory bounds, TTL,
 key isolation and categorical-only content."""
 

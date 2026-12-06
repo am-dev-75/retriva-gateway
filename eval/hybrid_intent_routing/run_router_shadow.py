@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Spec 040 Phase D shadow acceptance runner (deployed gateway).
 
 Sends the additive router dataset to the deployed Gateway in mode

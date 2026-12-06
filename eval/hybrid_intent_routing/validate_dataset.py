@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Phase F dataset validator (Spec 001 / ADR-0002).
 
 Dependency-free, offline validation of ``dataset-v1.jsonl`` against

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Chat policy contract tests: real loop/tools, mocked model and CRM transport.
 
 Scripted model responses test orchestration, not natural-language compliance.

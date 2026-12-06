@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Governed safety patterns of the deterministic engine (Spec 050 §5.4,
 D-4, D-5; ADR-049).
 

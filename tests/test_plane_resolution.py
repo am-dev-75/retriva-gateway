@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 050 Phase 1, task 1.12 (§8.1-§8.3, §10.1-§10.3; D-9, D-10, D-11,
 D-15, D-16, D-35): the pure plane-resolution tables."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 050 Phase 1, task 1.14 (§16): the plane-routing corpus validator,
 the engine baseline and the replay harness."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Gateway-side validator for the router contract v3 (Spec 050 §6.2, D-6).
 
 A new module so the v2 schema (``schema.py``), its import graph and its

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Catalog v3 for the plane router (Spec 050 §7.1, §7.3, D-7, D-28).
 
 Pure: derived from the tool registry (the source of truth) and the

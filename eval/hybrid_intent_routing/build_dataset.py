@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Phase F dataset builder (Spec 001 / ADR-0002).
 
 Builds ``dataset-v1.jsonl`` -- a synthetic, English/Italian, privacy-safe

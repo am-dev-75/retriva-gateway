@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 049 §8.6 / D-16 / ADR-048 Decision 6: the public campaign
 passthrough never forwards the read-only presence check or the
 organization directory to Core (unconditional, both flag states)."""

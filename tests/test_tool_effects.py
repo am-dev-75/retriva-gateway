@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 050 Phase 1 (tasks 1.1-1.2; §5.1, D-31, D-34): the typed
 tool-effect contract and the agent-loop admission levels.
 

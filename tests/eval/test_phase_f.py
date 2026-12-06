@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Phase F evaluation tests (Spec 001 / ADR-0002).
 
 Run from the retriva-gateway root with the canonical environment:

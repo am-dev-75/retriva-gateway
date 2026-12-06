@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ACP chat-policy contract tests (Spec 020): real loop/tools, mocked
 model and CRM transport (pattern of test_chat_qualification_policy.py).
 

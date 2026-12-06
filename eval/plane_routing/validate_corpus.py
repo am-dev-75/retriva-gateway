@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Validate the Spec 050 plane-routing corpus (spec §16.1).
 
 Usage:

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Plane memory, the degraded mode before Spec 042 (Spec 050 §11.1, D-18).
 
 In-process, bounded (2 000 entries), TTL'd (30 minutes), LRU.  Keyed by

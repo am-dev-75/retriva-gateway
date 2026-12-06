@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Spec 049 Phase 3 (§8): gateway presence/directory tools, the model-facing
 projection, the flag-on prompt variant, the capability cards and the
 campaign-passthrough denylist.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """ERP import chat tools: analyze_company_import / commit_company_import.
 
 Direct executor tests with a mocked CRM transport (pattern of
