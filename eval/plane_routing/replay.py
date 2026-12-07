@@ -121,7 +121,10 @@ def _replay(cases, fixtures, *, threshold, change_sets):
         attachment = bool((case.get("context") or {}).get("attachment"))
         decision, failure = None, None
         raw = fixtures.get(case["case_id"])
-        if raw is not None:
+        if isinstance(raw, dict) and "__failure__" in raw:
+            # A recorded router failure (task 4.2): served like a live one.
+            failure = raw["__failure__"]
+        elif raw is not None:
             try:
                 decision = parse_decision_v3(
                     raw, catalog_families=families,
@@ -241,7 +244,11 @@ def main(argv) -> int:
                         print(f"STALE FIXTURES: {exc}", file=sys.stderr)
                         return 2
                     continue
-                fixtures[item["case_id"]] = item["decision"]
+                if "decision" in item:
+                    fixtures[item["case_id"]] = item["decision"]
+                else:
+                    fixtures[item["case_id"]] = {
+                        "__failure__": item.get("failure", "router_unavailable")}
     change_sets = "--change-sets" in argv
     system_kb = "--system-kb" in argv
     rows, registry = replay(load(corpus), fixtures, change_sets=change_sets)

@@ -226,3 +226,18 @@ def test_a_recording_is_accepted_by_the_replay_until_the_catalog_changes(
     stale.write_text(json.dumps({"catalog_digest": "0" * 64}) + "\n",
                      encoding="utf-8")
     assert replay_mod.main(["--fixture", str(stale)]) == 2
+
+
+def test_the_replay_reads_recorded_failures_as_router_failures(
+        planned, catalog, tmp_path, capsys):
+    """A recording holds failure lines too; the replay serves them as a
+    router failure (the read fallback), like a live one."""
+    lines, _ = run(planned, catalog, FakeTransport(fail_on={1, 2}), 5)
+    assert sum("failure" in line for line in lines) == 2
+    meta = {"catalog_digest": replay_mod.current_catalog_digest()}
+    path = tmp_path / "with-failures.jsonl"
+    path.write_text("".join(json.dumps(x) + "\n" for x in [meta, *lines]),
+                    encoding="utf-8")
+    assert replay_mod.main(["--fixture", str(path)]) == 0
+    report = json.loads(capsys.readouterr().out.split("\n}\n")[0] + "\n}")
+    assert report["router_failures"] >= 2
